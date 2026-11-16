@@ -1,131 +1,24 @@
-import { NextResponse, NextRequest } from 'next/server';
-import { supabase } from '@/lib/supabase';
-import {
-  verifyAccessToken,
-  extractTokenFromRequest,
-  removeDeviceSession,
-  getSavedAccountsForDevice,
-  generateAccessToken,
-  generateRefreshToken,
-  createOrUpdateDeviceSession,
-  getUserProfile,
-} from '@/lib/session';
+import { NextResponse } from 'next/server';
+import { db, must } from '@/lib/server/db';
+import { ApiError, jsonWithCookies, parseJson, route } from '@/lib/server/http';
+import { audit, currentUser, deviceIdFrom, savedAccounts } from '@/lib/server/auth';
+import { activateNextAccount } from '@/lib/server/session-switch';
+import { switchAccountSchema } from '@/lib/validations';
 
-export async function DELETE(request: NextRequest) {
-  try {
-    // Verify the caller is authenticated
-    const token = extractTokenFromRequest(request);
-    if (!token) {
-      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-    }
+/** Removes a saved account from this device; if it was active, switches to the next one. */
+export const DELETE = route(async (req) => {
+  const { targetUserId } = await parseJson(req, switchAccountSchema);
+  const deviceId = deviceIdFrom(req);
+  if (!deviceId) throw new ApiError(401, 'NO_DEVICE', 'No accounts are saved on this device.');
 
-    let decoded: any;
-    try {
-      decoded = verifyAccessToken(token);
-    } catch {
-      return NextResponse.json({ error: 'Access token expired or invalid' }, { status: 401 });
-    }
+  const removed = must(
+    await db().from('device_sessions').delete().eq('device_id', deviceId).eq('user_id', targetUserId).select('is_active'),
+  ) as { is_active: boolean }[];
+  if (removed.length === 0) throw new ApiError(404, 'ACCOUNT_NOT_SAVED', 'This account is not saved on this device.');
+  await audit('auth.remove_saved_account', { userId: targetUserId, req });
 
-    const body = await request.json();
-    const { deviceId, targetUserId } = body;
-
-    if (!deviceId || !targetUserId) {
-      return NextResponse.json(
-        { error: 'deviceId and targetUserId are required' },
-        { status: 400 }
-      );
-    }
-
-    // Remove the device session
-    const removed = await removeDeviceSession(deviceId, targetUserId);
-    if (!removed) {
-      return NextResponse.json(
-        { error: 'Failed to remove account from device' },
-        { status: 500 }
-      );
-    }
-
-    // Check if the removed account was the active one
-    const wasActive = decoded.userId === targetUserId;
-
-    // Get remaining accounts on this device
-    const remainingAccounts = await getSavedAccountsForDevice(deviceId);
-
-    // If the removed account was the active one, auto-switch to the next available
-    let newActiveUser = null;
-    let newAccessToken = null;
-    let newRefreshToken = null;
-
-    if (wasActive && remainingAccounts.length > 0) {
-      const nextAccount = remainingAccounts[0] as any;
-      
-      // Fetch full user data
-      const { data: nextUser } = await supabase
-        .from('users')
-        .select('*')
-        .eq('id', nextAccount.userId)
-        .single();
-
-      if (nextUser) {
-        let businessProfile = null;
-        if (nextUser.role === 'business') {
-          const { data: profile } = await supabase
-            .from('business_profiles')
-            .select('*')
-            .eq('user_id', nextUser.id)
-            .single();
-          businessProfile = profile;
-        }
-
-        newAccessToken = generateAccessToken({
-          id: nextUser.id,
-          username: nextUser.username,
-          email: nextUser.email,
-          role: nextUser.role,
-        });
-        newRefreshToken = generateRefreshToken();
-
-        await createOrUpdateDeviceSession({
-          deviceId,
-          userId: nextUser.id,
-          refreshToken: newRefreshToken,
-          setActive: true,
-        });
-
-        newActiveUser = getUserProfile(nextUser, businessProfile);
-      }
-    }
-
-    const response = NextResponse.json({
-      success: true,
-      message: 'Account removed from this device',
-      remainingAccounts,
-      newActiveUser,
-      accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
-    });
-
-    // Update cookie if we auto-switched
-    if (newAccessToken) {
-      response.cookies.set({
-        name: 'travora_session',
-        value: newAccessToken,
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict',
-        maxAge: 60 * 60 * 24 * 7,
-        path: '/'
-      });
-    } else if (wasActive) {
-      // No accounts left, clear the cookie
-      response.cookies.delete('travora_session');
-    }
-
-    return response;
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || 'Server error occurred' },
-      { status: 500 }
-    );
-  }
-}
+  const wasActive = removed[0].is_active || currentUser(req)?.userId === targetUserId;
+  const res = NextResponse.json({ success: true });
+  const user = wasActive ? await activateNextAccount(req, res, deviceId) : undefined;
+  return jsonWithCookies({ success: true, user, accounts: await savedAccounts(deviceId) }, res);
+});

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Logo from '@/components/Logo';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
+import { apiFetch } from '@/lib/api-client';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import MapLoader from '@/components/shared/MapLoader';
@@ -645,7 +646,7 @@ export default function Home() {
   const [isVlogger, setIsVlogger] = useState(false);
 
   // Business Specific Inputs
-  const [businessType, setBusinessType] = useState<'agency' | 'hotel'>('agency');
+  const [businessType, setBusinessType] = useState<'agency' | 'hotel' | 'restaurant'>('agency');
   const [businessName, setBusinessName] = useState('');
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [address, setAddress] = useState('');
@@ -1518,36 +1519,25 @@ export default function Home() {
   // Stories list state
   const [stories, setStories] = useState<any[]>([]);
 
-  // Fetch dynamic stories
+  // Fetch stories (grouped per author by the API; the tray and viewer use one flat item per story)
   useEffect(() => {
-    const token = localStorage.getItem('travora_token');
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    fetch('/api/stories', { headers })
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          // Backend returns grouped stories: [{ user: {username, avatarUrl}, stories: [...] }]
-          // Frontend expects a flat array of story items for the viewer.
-          // For the feed top bar, it probably maps over them. Wait, if it maps over them, it might expect one per user or just flatten them.
-          // The current frontend has 1 story per user in the mock data. Let's flatten them.
-          const flatStories = data.flatMap(group =>
-            group.stories.map((s: any) => ({
-              id: s.id,
-              username: group.user.username,
-              avatar: group.user.avatarUrl || '👤',
-              image: s.imageUrl,
-              caption: s.caption || '',
-              viewed: !group.hasUnread, // Simplify for now
-              isLive: false
-            }))
-          );
-          setStories(flatStories);
-        }
-      })
-      .catch(err => console.error("Error loading stories from DB:", err));
-  }, []);
+    if (!user) return;
+    apiFetch<{ stories: { user: { username: string; avatar: string | null }; items: { id: string; mediaUrl: string; caption: string | null; seen: boolean }[] }[] }>('/api/stories')
+      .then(({ ok, data }) => {
+        if (!ok) return;
+        setStories(data.stories.flatMap(group =>
+          group.items.map(s => ({
+            id: s.id,
+            username: group.user.username,
+            avatar: group.user.avatar || '👤',
+            image: s.mediaUrl,
+            caption: s.caption || '',
+            viewed: s.seen,
+            isLive: false
+          }))
+        ));
+      });
+  }, [user?.id]);
 
   // Active story viewing states
   const [showStoryViewer, setShowStoryViewer] = useState(false);
@@ -1559,32 +1549,23 @@ export default function Home() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
-  // Fetch dynamic notifications
+  // Fetch notifications
   useEffect(() => {
-    const token = localStorage.getItem('travora_token');
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    fetch('/api/notifications', { headers })
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data.data)) {
-          const mapped = data.data.map((n: any) => ({
-            id: n.id,
-            username: n.actor?.username || 'user',
-            avatar: n.actor?.avatarUrl || '👤',
-            type: n.type.toLowerCase(), // 'like', 'comment', 'follow'
-            text: n.type === 'LIKE' ? 'liked your post.' : n.type === 'COMMENT' ? 'commented on your post.' : 'started following you.',
-            time: new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }));
-          setNotifications(mapped);
-
-          // Assuming API returns unread count or we can count them, for now just use the array length or simple logic
-          setUnreadNotifications(data.data.filter((n: any) => !n.isRead).length);
-        }
-      })
-      .catch(err => console.error("Error loading notifications from DB:", err));
-  }, []);
+    if (!user) return;
+    apiFetch<{ notifications: { id: string; type: string; text: string; unread: boolean; createdAt: string; actor: { username: string; avatar: string | null } }[]; unreadCount: number }>('/api/notifications')
+      .then(({ ok, data }) => {
+        if (!ok) return;
+        setNotifications(data.notifications.map(n => ({
+          id: n.id,
+          username: n.actor.username,
+          avatar: n.actor.avatar || '👤',
+          type: n.type,
+          text: n.text,
+          time: new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        })));
+        setUnreadNotifications(data.unreadCount);
+      });
+  }, [user?.id]);
 
   // Settings Drawer State
   const [showSettingsDrawer, setShowSettingsDrawer] = useState(false);
@@ -1720,118 +1701,84 @@ export default function Home() {
     ]
   });
 
-  const fetchAndMapFeed = (cursor: string | null = null) => {
-    const token = localStorage.getItem('travora_token');
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    const url = cursor ? `/api/feed?cursor=${cursor}` : '/api/feed';
-
-    return fetch(url, { headers })
-      .then(res => res.json())
-      .then(result => {
-        const data = result.feed || result.data || result;
-        if (Array.isArray(data)) {
-          const mapped = data.map(post => {
-            let imagesArr: string[] = [];
-            try {
-              if (post.images && post.images.startsWith('[')) {
-                imagesArr = JSON.parse(post.images);
-              } else if (post.images) {
-                imagesArr = post.images.split(',');
-              }
-            } catch (e) {
-              imagesArr = [post.images];
-            }
-
-            let username = post.user?.username || post.username;
-            let avatar = post.user?.avatar || post.avatar;
-            if (!username) {
-              if (post.id === 'post-1') {
-                username = 'wanderlust_jenny';
-                avatar = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80';
-              } else if (post.id === 'post-2') {
-                username = 'backpacker_sam';
-                avatar = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80';
-              } else {
-                username = 'wanderer_buddy';
-                avatar = '🌟';
-              }
-            }
-
-            const hashtags = (post.caption && post.caption.match(/#[a-zA-Z0-9_]+/g)) || [];
-
-            return {
-              ...post,
-              username,
-              avatar,
-              hashtags,
-              likesCount: post.likes !== undefined ? post.likes : (post.likesCount || 0),
-              images: imagesArr,
-              comments: (post.comments || []).map((c: any) => ({
-                id: c.id,
-                username: c.user || c.username,
-                text: c.text
-              }))
-            };
-          });
-
-          return { mapped, nextCursor: result.nextCursor || null };
-        }
-        return { mapped: [], nextCursor: null };
-      });
+  type ApiFeedPost = {
+    id: string;
+    user: { username: string; avatar: string | null } | null;
+    location: string;
+    images: string[];
+    caption: string;
+    tags: string[];
+    likes: number;
+    likedByMe: boolean;
+    savedByMe: boolean;
   };
 
-  // Fetch social feed posts on initial load
+  const fetchAndMapFeed = async (cursor: string | null = null) => {
+    const { ok, data } = await apiFetch<{ feed: ApiFeedPost[]; nextCursor: string | null }>(
+      cursor ? `/api/feed?cursor=${encodeURIComponent(cursor)}` : '/api/feed'
+    );
+    if (!ok) return { mapped: [] as Post[], nextCursor: null };
+
+    // Server is the source of truth for what the viewer has liked/saved.
+    setLikedPosts(prev => {
+      const next = new Set(prev);
+      data.feed.forEach(p => (p.likedByMe ? next.add(p.id) : next.delete(p.id)));
+      return next;
+    });
+    setSavedPosts(prev => {
+      const next = new Set(prev);
+      data.feed.forEach(p => (p.savedByMe ? next.add(p.id) : next.delete(p.id)));
+      return next;
+    });
+
+    const mapped: Post[] = data.feed.map(post => ({
+      id: post.id,
+      username: post.user?.username ?? 'unknown',
+      avatar: post.user?.avatar || '👤',
+      location: post.location,
+      images: post.images,
+      caption: post.caption,
+      hashtags: post.tags.map(t => `#${t}`),
+      likesCount: post.likes,
+      comments: []
+    }));
+    return { mapped, nextCursor: data.nextCursor };
+  };
+
+  // Fetch social feed posts on load and whenever the active account changes
   useEffect(() => {
     fetchAndMapFeed().then(({ mapped, nextCursor }) => {
       setPosts(mapped);
       setFeedCursor(nextCursor);
-    }).catch(err => console.error("Error loading feed from DB:", err));
-  }, []);
+    });
+  }, [user?.id]);
+
+  type ApiMessage = { id: string; text: string; senderId: string; createdAt: string };
+  const toChatMessages = (messages: ApiMessage[]) =>
+    messages.map(m => ({
+      sender: (m.senderId === user?.id ? 'me' : 'them') as 'me' | 'them',
+      text: m.text,
+      time: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    }));
 
   // Load message history from backend DB
   useEffect(() => {
     if (!user) return;
     const currentBuddy = activeChatBuddy;
-    fetch(`/api/messages?senderId=${user.username}&receiverId=${currentBuddy}`)
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          const mapped = data.map(m => ({
-            sender: (m.senderId === user.username ? 'me' : 'them') as 'me' | 'them',
-            text: m.text,
-            time: new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }));
-          setConversations(prev => ({
-            ...prev,
-            [currentBuddy]: mapped
-          }));
-        }
-      })
-      .catch(err => console.error("Error loading chat history:", err));
+    apiFetch<{ messages: ApiMessage[] }>(`/api/messages?with=${encodeURIComponent(currentBuddy)}`)
+      .then(({ ok, data }) => {
+        if (ok) setConversations(prev => ({ ...prev, [currentBuddy]: toChatMessages(data.messages) }));
+      });
   }, [activeChatBuddy, user]);
 
   // Load mini chat message history from backend DB
   useEffect(() => {
     if (!user || !miniActiveChatBuddy) return;
     const currentBuddy = miniActiveChatBuddy;
-    fetch(`/api/messages?senderId=${user.username}&receiverId=${currentBuddy}`)
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          const mapped = data.map(m => ({
-            sender: (m.senderId === user.username ? 'me' : 'them') as 'me' | 'them',
-            text: m.text,
-            time: new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }));
-          setConversations(prev => ({
-            ...prev,
-            [currentBuddy]: mapped
-          }));
-        }
-      })
-      .catch(err => console.error("Error loading mini chat history:", err));
+    apiFetch<{ messages: ApiMessage[] }>(`/api/messages?with=${encodeURIComponent(currentBuddy)}`)
+      .then(({ ok, data }) => {
+        if (ok) setConversations(prev => ({ ...prev, [currentBuddy]: toChatMessages(data.messages) }));
+      });
   }, [miniActiveChatBuddy, user]);
 
   // Reels list data & interactions
@@ -1925,19 +1872,19 @@ export default function Home() {
       return next;
     });
 
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      if (token) {
-        await fetch(`/api/follows/${username}`, {
-          method: isCurrentlyFollowing ? 'DELETE' : 'POST',
-          headers
-        });
-      }
-    } catch (err) {
-      console.error("Error toggling follow:", err);
+    const { ok, data } = await apiFetch(`/api/follows/${encodeURIComponent(username)}`, {
+      method: isCurrentlyFollowing ? 'DELETE' : 'POST'
+    });
+    if (!ok) {
+      // Roll back the optimistic toggle.
+      setFollowedUsers(prev => {
+        const next = new Set(prev);
+        if (isCurrentlyFollowing) next.add(username); else next.delete(username);
+        return next;
+      });
+      showToast(data.message || 'Could not update follow. Please try again.');
+    } else if (data.status === 'pending') {
+      showToast(`Follow request sent to @${username}`);
     }
   };
 
@@ -2147,32 +2094,24 @@ export default function Home() {
 
   // Fetch dynamic user suggestions
   useEffect(() => {
-    const token = localStorage.getItem('travora_token');
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    fetch('/api/user/suggestions', { headers })
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data.suggestions)) {
-          const mapped = data.suggestions.map((u: any) => ({
-            id: u.id,
-            name: u.fullName || u.username,
-            username: u.username,
-            bio: u.bio || 'New to Travora! 👋',
-            avatar: u.avatarUrl || '👤',
-            mutualAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80', // placeholder mutual
-            mutualText: u.mutualFollowers > 0 ? `${u.mutualFollowers} mutual followers` : 'Suggested for you',
-            isOpenToWork: false,
-            verified: u.isVerified,
-            linkedin: false,
-            connected: false
-          }));
-          setSuggestedPeople(mapped);
-        }
-      })
-      .catch(err => console.error("Error loading suggested people:", err));
-  }, []);
+    apiFetch<{ suggestions: { id: string; name: string; username: string; avatar: string | null; isVerified: boolean; role: string; travellerType: string | null }[] }>('/api/user/suggestions')
+      .then(({ ok, data }) => {
+        if (!ok || data.suggestions.length === 0) return;
+        setSuggestedPeople(data.suggestions.map(u => ({
+          id: u.id,
+          name: u.name || u.username,
+          username: u.username,
+          bio: u.role === 'business' ? 'Travel business on Travora' : u.travellerType === 'vlogger' ? 'Travel creator' : 'New to Travora! 👋',
+          avatar: u.avatar || '👤',
+          mutualAvatar: '',
+          mutualText: 'Suggested for you',
+          isOpenToWork: false,
+          verified: u.isVerified,
+          linkedin: false,
+          connected: false
+        })));
+      });
+  }, [user?.id]);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [liveUpticks, setLiveUpticks] = useState<Record<number, number>>({});
   const [categoryMoodColor, setCategoryMoodColor] = useState('rgba(139, 92, 246, 0.15)'); // default violet glow
@@ -2467,10 +2406,9 @@ export default function Home() {
     { id: 'lib-6', url: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=300&auto=format&fit=crop&q=80', name: 'manali_valley.jpg', size: '1.1 MB', dimensions: '1200x900' }
   ]);
 
-  const [postImages, setPostImages] = useState<string[]>([
-    'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=600&auto=format&fit=crop&q=80'
-  ]);
+  const [postImages, setPostImages] = useState<string[]>([]);
+  // URL → media type for files uploaded in this session (only these can be published).
+  const [uploadedMediaTypes, setUploadedMediaTypes] = useState<Record<string, 'image' | 'video'>>({});
 
   // Comment input state dictionary
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
@@ -2557,16 +2495,8 @@ export default function Home() {
     const messageText = miniChatInput.trim();
     setMiniChatInput('');
 
-    // Save user message to database
-    fetch('/api/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        senderId: user?.username || 'me',
-        receiverId: miniActiveChatBuddy,
-        text: messageText
-      })
-    }).catch(err => console.error("Error saving mini message:", err));
+    // Save user message to database (the server records the logged-in user as sender)
+    apiFetch('/api/messages', { method: 'POST', json: { receiverUsername: miniActiveChatBuddy, text: messageText } });
 
     // Buddy Auto response
     const currentBuddy = miniActiveChatBuddy;
@@ -2598,21 +2528,11 @@ export default function Home() {
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
+      // Demo-only reply for the sample buddies; never persisted.
       setConversations((prev) => ({
         ...prev,
         [currentBuddy]: [...(prev[currentBuddy] || []), replyMsg]
       }));
-
-      // Save buddy auto-response to database
-      fetch('/api/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          senderId: currentBuddy,
-          receiverId: user?.username || 'me',
-          text: randomResponse
-        })
-      }).catch(err => console.error("Error saving mini buddy response:", err));
     }, 1200);
   };
 
@@ -2633,16 +2553,8 @@ export default function Home() {
     const messageText = chatInput.trim();
     setChatInput('');
 
-    // Save message to database
-    fetch('/api/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        senderId: user?.username || 'me',
-        receiverId: activeChatBuddy,
-        text: messageText
-      })
-    }).catch(err => console.error("Error saving message:", err));
+    // Save message to database (the server records the logged-in user as sender)
+    apiFetch('/api/messages', { method: 'POST', json: { receiverUsername: activeChatBuddy, text: messageText } });
 
     // Buddy Auto response
     setTimeout(() => {
@@ -2673,21 +2585,11 @@ export default function Home() {
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
+      // Demo-only reply for the sample buddies; never persisted.
       setConversations((prev) => ({
         ...prev,
         [activeChatBuddy]: [...(prev[activeChatBuddy] || []), replyMsg]
       }));
-
-      // Save buddy auto-response to database
-      fetch('/api/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          senderId: activeChatBuddy,
-          receiverId: user?.username || 'me',
-          text: randomResponse
-        })
-      }).catch(err => console.error("Error saving buddy response:", err));
     }, 1200);
   };
 
@@ -2784,46 +2686,36 @@ export default function Home() {
       );
     }
 
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      await fetch(`/api/posts/${id}/like`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ increment: !isCurrentlyLiked })
+    const { ok, data } = await apiFetch<{ likes: number }>(`/api/posts/${id}/like`, { method: isCurrentlyLiked ? 'DELETE' : 'POST' });
+    if (ok) {
+      setPosts((currentPosts) => currentPosts.map((p) => (p.id === id ? { ...p, likesCount: data.likes } : p)));
+    } else {
+      // Roll back the optimistic update.
+      setLikedPosts((prev) => {
+        const next = new Set(prev);
+        if (isCurrentlyLiked) next.add(id); else next.delete(id);
+        return next;
       });
-    } catch (err) {
-      console.error("Error toggling like on post:", err);
+      setPosts((currentPosts) =>
+        currentPosts.map((p) => (p.id === id ? { ...p, likesCount: Math.max(0, p.likesCount + (isCurrentlyLiked ? 1 : -1)) } : p))
+      );
+      showToast(data.message || 'Could not update like.');
     }
   };
 
   // Save Toggle
   const toggleSave = async (id: string) => {
-    setSavedPosts((prev) => {
+    const wasSaved = savedPosts.has(id);
+    const flip = () => setSavedPosts((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id); else next.add(id);
       return next;
     });
-
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      if (token) {
-        await fetch(`/api/posts/${id}/save`, {
-          method: 'POST',
-          headers
-        });
-      }
-    } catch (err) {
-      console.error("Error toggling save on post:", err);
+    flip();
+    const { ok, data } = await apiFetch(`/api/posts/${id}/save`, { method: wasSaved ? 'DELETE' : 'POST' });
+    if (!ok) {
+      flip();
+      showToast(data.message || 'Could not update saved posts.');
     }
   };
 
@@ -2832,117 +2724,66 @@ export default function Home() {
     const text = commentInputs[postId]?.trim();
     if (!text) return;
 
-    const userDisplayName = user?.username || 'travel_buddy';
     setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
 
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      const res = await fetch(`/api/posts/${postId}/comments`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          user: userDisplayName,
-          text,
-          avatarColor: 'linear-gradient(135deg, #a855f7 0%, #6366f1 100%)'
-        })
-      });
-      
-      let data = null;
-      const contentType = res.headers.get("content-type");
-      if (contentType && contentType.includes("application/json")) {
-        data = await res.json();
-      }
-
-      if (data && data.success && data.comment) {
-        setPosts((prevPosts) =>
-          prevPosts.map((p) => {
-            if (p.id === postId) {
-              return {
-                ...p,
-                comments: [
-                  ...p.comments,
-                  { id: data.comment.id, username: data.comment.user, text: data.comment.text }
-                ]
-              };
-            }
-            return p;
-          })
-        );
-      } else {
-        // Fallback local append
-        setPosts((prevPosts) =>
-          prevPosts.map((p) => {
-            if (p.id === postId) {
-              return {
-                ...p,
-                comments: [
-                  ...p.comments,
-                  { id: `c-${Date.now()}`, username: userDisplayName, text }
-                ]
-              };
-            }
-            return p;
-          })
-        );
-      }
-    } catch (err) {
-      console.error("Error adding comment to post:", err);
+    const { ok, data } = await apiFetch<{ comment: { id: string; text: string; user: { username: string } | null } }>(
+      `/api/posts/${postId}/comments`,
+      { method: 'POST', json: { text } }
+    );
+    if (!ok) {
+      // Keep what they typed so nothing is lost.
+      setCommentInputs((prev) => ({ ...prev, [postId]: text }));
+      showToast(data.message || 'Could not post your comment.');
+      return;
     }
+    setPosts((prevPosts) =>
+      prevPosts.map((p) =>
+        p.id === postId
+          ? { ...p, comments: [...p.comments, { id: data.comment.id, username: data.comment.user?.username ?? user?.username ?? '', text: data.comment.text }] }
+          : p
+      )
+    );
   };
 
   // Create custom post handler
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    setPublishStatus('loading');
-
-    const primaryImage = postImages.length > 0 ? postImages[0] : 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600&auto=format&fit=crop&q=80';
-    const imagesToSave = postImages.length > 0 ? postImages : [primaryImage];
-    const loc = stripEmojis(newPostLocation.trim()) || 'Travel Heaven';
-
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token && token !== 'null' && token !== 'undefined') headers['Authorization'] = `Bearer ${token}`;
-
-      const res = await fetch('/api/posts', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          caption: newPostCaption.trim(),
-          images: JSON.stringify(imagesToSave),
-          location: loc
-        })
-      });
-      const data = await res.json();
-      if (data.success && data.post) {
-        const mappedPost = {
-          id: data.post.id,
-          username: user?.username || 'me',
-          avatar: user?.avatarUrl || '🌟',
-          location: data.post.location,
-          images: imagesToSave,
-          caption: data.post.caption,
-          hashtags: (data.post.caption.match(/#[a-zA-Z0-9_]+/g) || ['#travora', '#explore', '#wanderlust']) as string[],
-          likesCount: 0,
-          comments: []
-        };
-        setPosts((prev) => [mappedPost, ...prev]);
-        setPublishStatus('success');
-      } else {
-        setPublishStatus('idle');
-        showToast('Failed to publish post to backend. ❌');
-        return;
-      }
-    } catch (err) {
-      console.error("Error creating post:", err);
-      setPublishStatus('idle');
-      showToast('Error publishing post. ❌');
+    // Only media uploaded through Travora (validated, EXIF-stripped) can be posted.
+    const media = postImages
+      .filter((url) => uploadedMediaTypes[url])
+      .map((url) => ({ url, type: uploadedMediaTypes[url] }));
+    if (media.length === 0) {
+      showToast('Upload at least one photo or video to publish.');
       return;
     }
+
+    setPublishStatus('loading');
+    const { ok, data } = await apiFetch<{ post: ApiFeedPost }>('/api/posts', {
+      method: 'POST',
+      json: {
+        caption: newPostCaption.trim(),
+        location: stripEmojis(newPostLocation.trim()) || undefined,
+        media
+      }
+    });
+    if (!ok) {
+      setPublishStatus('idle');
+      showToast(data.message || 'Could not publish your post.');
+      return;
+    }
+    setPosts((prev) => [{
+      id: data.post.id,
+      username: user?.username || 'me',
+      avatar: user?.avatarUrl || '🌟',
+      location: data.post.location,
+      images: data.post.images,
+      caption: data.post.caption,
+      hashtags: data.post.tags.map((t) => `#${t}`),
+      likesCount: 0,
+      comments: []
+    }, ...prev]);
+    setPublishStatus('success');
 
     setTimeout(() => {
       setPublishStatus('idle');
@@ -2951,11 +2792,9 @@ export default function Home() {
       setNewPostCaption('');
       setNewPostLocation('');
       setPostTitle('');
-      setTaggedFriends(['@wanderlust.jenny', '@markstravels']);
+      setTaggedFriends([]);
       setSelectedCategories(['Adventure']);
-      setPostImages([
-        'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600&auto=format&fit=crop&q=80'
-      ]);
+      setPostImages([]);
 
       showToast('Post published successfully! ✨');
       setActiveTab('home');
@@ -2973,40 +2812,26 @@ export default function Home() {
       formData.append('media', file);
     });
 
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = {};
-      if (token && token !== 'null' && token !== 'undefined') headers['Authorization'] = `Bearer ${token}`;
-
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers,
-        body: formData
-      });
-
-      const data = await res.json();
-
-      if (res.ok && data.success && data.files) {
-        data.files.forEach((uploadedFile: any) => {
-          const newItem = {
-            id: `lib-${Date.now()}-${Math.random()}`,
-            url: uploadedFile.url,
-            name: uploadedFile.originalName,
-            size: `${(uploadedFile.size / (1024 * 1024)).toFixed(1)} MB`,
-            dimensions: 'Original'
-          };
-          setMediaLibrary(prev => [newItem, ...prev]);
-          setPostImages(prev => [...prev, uploadedFile.url]);
-        });
-        showToast('Media uploaded successfully! ✨');
-      } else {
-        console.error('Upload Error Response:', data);
-        showToast(`Upload failed: ${data.error || 'Unknown error'}`);
-      }
-    } catch (err: any) {
-      console.error('Failed to upload media:', err);
-      showToast(`Upload failed: ${err.message || 'Network error'}`);
+    const { ok, data } = await apiFetch<{ media: { url: string; type: 'image' | 'video'; size: number; width?: number; height?: number }[] }>(
+      '/api/upload',
+      { method: 'POST', body: formData }
+    );
+    if (!ok) {
+      showToast(data.message || 'Upload failed. Please try again.');
+      return;
     }
+    data.media.forEach((uploaded, i) => {
+      setMediaLibrary(prev => [{
+        id: `lib-${Date.now()}-${i}`,
+        url: uploaded.url,
+        name: files[i]?.name ?? 'Upload',
+        size: `${(uploaded.size / (1024 * 1024)).toFixed(1)} MB`,
+        dimensions: uploaded.width && uploaded.height ? `${uploaded.width}×${uploaded.height}` : 'Original'
+      }, ...prev]);
+      setPostImages(prev => [...prev, uploaded.url]);
+    });
+    setUploadedMediaTypes(prev => ({ ...prev, ...Object.fromEntries(data.media.map(m => [m.url, m.type])) }));
+    showToast('Media uploaded successfully! ✨');
   };
 
   const toggleMediaSelection = (url: string) => {
@@ -3710,17 +3535,12 @@ export default function Home() {
 
     try {
       if (formMode === 'forgot_password') {
-        const res = await fetch('/api/auth/forgot-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email })
-        });
-        const data = await res.json();
-        if (data.success) {
-          setSuccessMsg(`${data.message} ${data.otp ? '(Simulated Email) Your OTP is: ' + data.otp : ''}`);
+        const res = await forgotPassword(email);
+        if (res.success) {
+          setSuccessMsg(res.message || 'If an account matches, we sent a 6-digit code to its email.');
           setFormMode('verify_otp');
         } else {
-          setErrorMsg(data.error || 'Failed to send OTP');
+          setErrorMsg(res.error || 'Failed to send a reset code');
         }
       } else if (formMode === 'verify_otp') {
         if (password !== confirmPassword) {
@@ -3728,18 +3548,13 @@ export default function Home() {
           setSubmitting(false);
           return;
         }
-        if (password.length < 6) {
-          setErrorMsg('Password must be at least 6 characters');
+        if (!Object.values(checkPassword(password)).every(Boolean)) {
+          setErrorMsg('Please fix the password errors before submitting.');
           setSubmitting(false);
           return;
         }
-        const res = await fetch('/api/auth/reset-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, otp, newPassword: password })
-        });
-        const data = await res.json();
-        if (data.success) {
+        const res = await resetPassword(email, otp, password);
+        if (res.success) {
           setSuccessMsg('Password successfully reset! You can now log in.');
           setFormMode('login');
           setOtp('');
@@ -3748,7 +3563,7 @@ export default function Home() {
           setUsername('');
           setPassword('');
         } else {
-          setErrorMsg(data.error || 'Failed to reset password');
+          setErrorMsg(res.error || 'Failed to reset password');
         }
       } else if (formMode === 'login') {
         const result = await login(identifier, password);
@@ -3849,7 +3664,7 @@ export default function Home() {
     setForgotLoading(false);
     if (res.success) {
       setForgotStep(2);
-      alert('Simulated OTP sent to your email/phone: ' + res.simulatedOtp);
+      setForgotSuccess(res.message || 'If an account matches, we sent a 6-digit code to its email.');
     } else {
       setForgotError(res.error || 'Failed to send OTP');
     }
@@ -13425,6 +13240,7 @@ export default function Home() {
                         >
                           <option value="agency">Agency / Tour</option>
                           <option value="hotel">Hotel / Stay</option>
+                          <option value="restaurant">Restaurant / Café</option>
                         </select>
                         <input
                           type="text"

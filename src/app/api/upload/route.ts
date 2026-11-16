@@ -1,65 +1,29 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { writeFile, mkdir } from 'fs/promises';
-import { join } from 'path';
-import { existsSync } from 'fs';
+import { badRequest, ok, route } from '@/lib/server/http';
+import { requireUser } from '@/lib/server/auth';
+import { rateLimit } from '@/lib/server/rate-limit';
+import { MAX_FILES_PER_UPLOAD } from '@/lib/server/media';
+import { storeUpload } from '@/lib/server/storage';
 
-export async function POST(req: NextRequest) {
+/**
+ * Authenticated media upload. Each file is type-checked by magic bytes,
+ * size-limited, re-encoded (images, stripping EXIF/GPS) and stored in
+ * Supabase Storage. Returns URLs to attach to a post or story.
+ */
+export const POST = route(async (req) => {
+  const me = requireUser(req);
+  await rateLimit('upload', me.userId);
+
+  let form: FormData;
   try {
-    const formData = await req.formData();
-    const files = formData.getAll('media');
-
-    if (!files || files.length === 0) {
-      return NextResponse.json(
-        { error: 'No files uploaded' },
-        { status: 400 }
-      );
-    }
-
-    const uploadDir = join(process.cwd(), 'public', 'uploads');
-    
-    // Ensure the uploads directory exists
-    if (!existsSync(uploadDir)) {
-      await mkdir(uploadDir, { recursive: true });
-    }
-
-    const uploadedFiles = [];
-
-    for (const formDataEntryValue of files) {
-      if (typeof formDataEntryValue === 'string') {
-        continue;
-      }
-      
-      const file = formDataEntryValue as File;
-      const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-
-      // Sanitize filename and add timestamp
-      const originalName = file.name;
-      const extension = originalName.split('.').pop() || '';
-      const safeName = originalName.replace(/[^a-zA-Z0-9.-]/g, '_');
-      const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}_${safeName}`;
-      
-      const filePath = join(uploadDir, fileName);
-      await writeFile(filePath, buffer);
-      
-      uploadedFiles.push({
-        url: `/uploads/${fileName}`,
-        originalName: originalName,
-        size: file.size,
-        mimetype: file.type
-      });
-    }
-
-    return NextResponse.json({
-      success: true,
-      files: uploadedFiles
-    });
-    
-  } catch (error: any) {
-    console.error('Upload Error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Server error occurred during upload' },
-      { status: 500 }
-    );
+    form = await req.formData();
+  } catch {
+    throw badRequest('Send files as multipart/form-data in the "media" field.');
   }
-}
+  const files = form.getAll('media').filter((f): f is File => typeof f !== 'string');
+  if (files.length === 0) throw badRequest('No files uploaded.');
+  if (files.length > MAX_FILES_PER_UPLOAD) throw badRequest(`Upload at most ${MAX_FILES_PER_UPLOAD} files at a time.`);
+
+  const media = [];
+  for (const file of files) media.push(await storeUpload(me.userId, file));
+  return ok({ media }, { status: 201 });
+});

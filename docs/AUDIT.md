@@ -6,6 +6,16 @@ _Phase 2 input. Audited on 2026-11-16 from the code, `tsc` (passes), and ESLint 
 
 Each item has an ID so fixes and tests can reference it.
 
+## Status after Phase 2 (2026-11-16)
+
+| Status | IDs |
+|---|---|
+| ✅ Fixed and tested | SEC-01, SEC-02, SEC-03, SEC-04, SEC-05, SEC-06, SEC-07, SEC-09, SEC-10, SEC-11, SEC-12, SEC-13, SEC-14 (headers; nonce CSP open), SEC-15, SEC-16, SEC-19 · BUG-01, BUG-02, BUG-03, BUG-04, BUG-05, BUG-06, BUG-07, BUG-10, BUG-11, BUG-12, BUG-16 · ARC-02, ARC-03, ARC-08 |
+| 🟡 Partly fixed | SEC-08 (images fully handled; large videos on Vercel and video metadata open) · SEC-17 (audit log done; 2FA, login alerts, session UI open) · SEC-18 (secret file deleted; 5 photos in `public/uploads/` still tracked — awaiting owner decision) · BUG-08 (moved to Supabase Storage; signed direct uploads for large files open) · ARC-05 (stray files removed; `prompts/` kept) · ARC-06 (220 → 165 errors; all new code clean, rest is in `page.tsx` and legacy pages) |
+| ⏳ Open, planned in a later phase | SEC-20 (accepted: username availability must be shown at signup; rate-limited) · BUG-09 (AI planner phase) · BUG-13 (settings persistence) · BUG-14 (business rebuild) · BUG-15 (live streaming) · ARC-01, ARC-07, UX-01…UX-06 (page split + UI theme, after you pick a direction) · ARC-04 (unrelated project folders — awaiting owner decision) |
+
+How each fix works is in `docs/SECURITY.md`. Tests: `npm test` (unit) and `tests/e2e/api-smoke.mjs` (end to end).
+
 ## A. Security
 
 | ID | Sev | Finding | Location |

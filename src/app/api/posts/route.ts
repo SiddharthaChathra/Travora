@@ -1,97 +1,43 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
-import jwt from 'jsonwebtoken';
-import { cookies } from 'next/headers';
+import { db, must } from '@/lib/server/db';
+import { badRequest, ok, parseJson, route } from '@/lib/server/http';
+import { requireUser } from '@/lib/server/auth';
+import { rateLimit } from '@/lib/server/rate-limit';
+import { isOwnMediaUrl } from '@/lib/server/storage';
+import { toClientPosts, type DbPost } from '@/lib/server/social';
 import { createPostSchema } from '@/lib/validations';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'travora_super_secret_jwt_key_12345';
+const hashtags = (caption: string) =>
+  [...new Set((caption.match(/#[\p{L}\p{N}_]{1,50}/gu) ?? []).map((t) => t.slice(1).toLowerCase()))].slice(0, 30);
 
-export async function POST(req: NextRequest) {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('travora_session')?.value;
+export const POST = route(async (req) => {
+  const user = requireUser(req);
+  await rateLimit('write', user.userId);
+  const input = await parseJson(req, createPostSchema);
 
-    if (!token) {
-      return NextResponse.json(
-        { error: 'Authentication required' },
-        { status: 401 }
-      );
-    }
+  // Only media we stored (validated + EXIF-stripped) may be attached.
+  if (!input.media.every((m) => isOwnMediaUrl(m.url))) {
+    throw badRequest('Please upload media through Travora before posting.');
+  }
+  if (input.kind !== 'post' && !input.media.some((m) => m.type === 'video')) {
+    throw badRequest('Reels and vlogs need a video.');
+  }
 
-    // Verify token
-    let decoded: any;
-    try {
-      decoded = jwt.verify(token, JWT_SECRET);
-    } catch (err) {
-      return NextResponse.json(
-        { error: 'Session expired or invalid' },
-        { status: 401 }
-      );
-    }
-
-    const body = await req.json();
-    
-    // Validate inputs using Zod
-    const validationResult = createPostSchema.safeParse(body);
-    
-    if (!validationResult.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: validationResult.error.format() },
-        { status: 400 }
-      );
-    }
-
-    const { caption, location, images, tags } = validationResult.data;
-
-    // Parse images if it's a stringified JSON array
-    let mediaUrls = images;
-    if (typeof images === 'string') {
-      try {
-        mediaUrls = JSON.parse(images);
-      } catch (e) {
-        mediaUrls = [images];
-      }
-    }
-
-    // Insert post into Supabase
-    const { data: post, error } = await supabase
+  const tags = [...new Set([...(input.tags ?? []).map((t) => t.replace(/^#/, '').toLowerCase()), ...hashtags(input.caption)])];
+  const post = must(
+    await db()
       .from('posts')
       .insert({
-        content: caption || '', // Default to empty string if undefined
-        location: location || 'Travel Heaven',
-        media_urls: mediaUrls || [],
-        tags: tags || [],
-        author_id: decoded.userId
+        author_id: user.userId,
+        kind: input.kind,
+        caption: input.caption,
+        location: input.location || null,
+        media: input.media,
+        tags,
       })
-      .select()
-      .single();
+      .select('*')
+      .single(),
+  ) as DbPost;
 
-    if (error) {
-      console.error('Supabase Post Insert Error:', error);
-      return NextResponse.json(
-        { error: 'Failed to create post in database' },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      post: {
-        id: post.id,
-        caption: post.content,
-        location: post.location,
-        mediaUrls: post.media_urls,
-        createdAt: post.created_at,
-        tags: post.tags,
-        authorId: post.author_id
-      }
-    });
-    
-  } catch (error: any) {
-    console.error('Create Post Error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Server error occurred while creating post' },
-      { status: 500 }
-    );
-  }
-}
+  const [clientPost] = await toClientPosts([post], user.userId);
+  return ok({ post: clientPost }, { status: 201 });
+});

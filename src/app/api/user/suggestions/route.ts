@@ -1,56 +1,39 @@
-import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
-import { cookies } from 'next/headers';
-import jwt from 'jsonwebtoken';
+import { db, must } from '@/lib/server/db';
+import { ok, route } from '@/lib/server/http';
+import { currentUser } from '@/lib/server/auth';
+import { loadAuthors } from '@/lib/server/social';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'travora_super_secret_jwt_key_12345';
+/**
+ * Accounts to follow: creators and businesses first (always public), then
+ * other public travellers. Excludes self, accounts already followed or
+ * requested, and anyone blocked in either direction.
+ */
+export const GET = route(async (req) => {
+  const meId = currentUser(req)?.userId ?? null;
 
-export async function GET() {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('travora_session')?.value;
-
-    let userId = null;
-    if (token) {
-      try {
-        const decoded: any = jwt.verify(token, JWT_SECRET);
-        userId = decoded.userId;
-      } catch (err) {}
-    }
-
-    let query = supabase
-      .from('users')
-      .select('id, username, full_name, avatar_url, role, traveller_type')
-      .limit(5);
-
-    if (userId) {
-      query = query.neq('id', userId);
-    }
-
-    const { data: users, error } = await query;
-
-    if (error) {
-      console.error('Supabase fetch error:', error);
-      return NextResponse.json({ error: 'Failed to fetch suggestions' }, { status: 500 });
-    }
-
-    if (!users || users.length === 0) {
-      return NextResponse.json({ success: true, suggestions: [] });
-    }
-
-    const suggestions = users.map(u => ({
-      id: u.id,
-      name: u.full_name || u.username,
-      username: u.username,
-      avatar: u.avatar_url || 'https://via.placeholder.com/40',
-      role: u.role,
-      travellerType: u.traveller_type,
-      mutualConnections: Math.floor(Math.random() * 10) // mock for now
-    }));
-
-    return NextResponse.json({ success: true, suggestions });
-  } catch (error: any) {
-    console.error('Suggestions Error:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  const exclude = new Set<string>(meId ? [meId] : []);
+  if (meId) {
+    const [following, blocked, blockedBy] = await Promise.all([
+      db().from('follows').select('following_id').eq('follower_id', meId),
+      db().from('blocks').select('blocked_id').eq('blocker_id', meId),
+      db().from('blocks').select('blocker_id').eq('blocked_id', meId),
+    ]);
+    (must(following) as { following_id: string }[]).forEach((r) => exclude.add(r.following_id));
+    (must(blocked) as { blocked_id: string }[]).forEach((r) => exclude.add(r.blocked_id));
+    (must(blockedBy) as { blocker_id: string }[]).forEach((r) => exclude.add(r.blocker_id));
   }
-}
+
+  const candidates = must(
+    await db()
+      .from('users')
+      .select('id, role, traveller_type')
+      .eq('is_private', false)
+      .order('created_at', { ascending: false })
+      .limit(60),
+  ) as { id: string; role: string; traveller_type: string | null }[];
+
+  const rank = (u: { role: string; traveller_type: string | null }) => (u.role === 'business' || u.traveller_type === 'vlogger' ? 0 : 1);
+  const picked = candidates.filter((u) => !exclude.has(u.id)).sort((a, b) => rank(a) - rank(b)).slice(0, 10);
+  const authors = await loadAuthors(picked.map((u) => u.id));
+  return ok({ suggestions: picked.flatMap((u) => authors.get(u.id) ?? []) });
+});

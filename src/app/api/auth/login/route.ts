@@ -1,118 +1,37 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
 import bcrypt from 'bcryptjs';
+import { db, must } from '@/lib/server/db';
+import { ApiError, clientIp, parseJson, route } from '@/lib/server/http';
+import { rateLimit } from '@/lib/server/rate-limit';
+import { audit, dummyPasswordHash, ensureDevice, loadClientUser, startSession } from '@/lib/server/auth';
 import { loginSchema } from '@/lib/validations';
-import {
-  generateAccessToken,
-  generateRefreshToken,
-  createOrUpdateDeviceSession,
-  getUserProfile,
-  extractDeviceId,
-} from '@/lib/session';
 
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    
-    // Validate inputs using Zod
-    const validationResult = loginSchema.safeParse(body);
-    
-    if (!validationResult.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: validationResult.error.format() },
-        { status: 400 }
-      );
-    }
+export const POST = route(async (req) => {
+  const { identifier, password } = await parseJson(req, loginSchema);
+  await rateLimit('login', clientIp(req));
+  await rateLimit('login', `id:${identifier}`);
 
-    const { identifier, password } = validationResult.data;
-    const deviceId = extractDeviceId(body, request);
+  // Separate equality filters: user input is never interpolated into a filter string.
+  const column = identifier.includes('@') ? 'email' : 'username';
+  const row = must(
+    await db().from('users').select('id, username, role, password_hash').eq(column, identifier).maybeSingle(),
+  ) as { id: string; username: string; role: 'traveller' | 'business'; password_hash: string } | null;
 
-    // Query user by username or email
-    const { data: user } = await supabase
-      .from('users')
-      .select('*')
-      .or(`username.eq.${identifier.trim().toLowerCase()},email.eq.${identifier.trim().toLowerCase()}`)
-      .single();
-
-    if (!user) {
-      return NextResponse.json(
-        { error: 'Invalid credentials' },
-        { status: 401 }
-      );
-    }
-
-    // Verify password
-    const isPasswordValid = await bcrypt.compare(password, user.password_hash);
-    if (!isPasswordValid) {
-      return NextResponse.json(
-        { error: 'Invalid credentials' },
-        { status: 401 }
-      );
-    }
-
-    // Fetch business profile if user is business type
-    let businessProfile = null;
-    if (user.role === 'business') {
-      const { data: profile } = await supabase
-        .from('business_profiles')
-        .select('*')
-        .eq('user_id', user.id)
-        .single();
-      businessProfile = profile;
-    }
-
-    // Generate tokens
-    const accessToken = generateAccessToken({
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      role: user.role,
-    });
-    const refreshToken = generateRefreshToken();
-
-    // Create device session if deviceId is provided
-    if (deviceId) {
-      const userAgent = request.headers.get('user-agent') || undefined;
-      const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || undefined;
-      
-      await createOrUpdateDeviceSession({
-        deviceId,
-        userId: user.id,
-        refreshToken,
-        userAgent,
-        ipAddress: ip,
-        setActive: true,
-      });
-    }
-
-    const userProfile = getUserProfile(user, businessProfile);
-
-    // Create success response
-    const response = NextResponse.json({
-      success: true,
-      message: 'Logged in successfully',
-      user: userProfile,
-      token: accessToken, // backward compat
-      accessToken,
-      refreshToken: deviceId ? refreshToken : undefined,
-    });
-
-    // Set cookie for backward compatibility
-    response.cookies.set({
-      name: 'travora_session',
-      value: accessToken,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-      path: '/'
-    });
-
-    return response;
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || 'Server error occurred' },
-      { status: 500 }
-    );
+  const valid = await bcrypt.compare(password, row?.password_hash ?? (await dummyPasswordHash()));
+  if (!row || !valid) {
+    await audit('auth.login_failed', { userId: row?.id ?? null, req, metadata: { identifier } });
+    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Incorrect username/email or password.');
   }
-}
+
+  const user = await loadClientUser(row.id);
+  if (!user) throw new Error('User vanished during login');
+
+  const res = NextResponse.json({ success: true, user });
+  const deviceId = ensureDevice(req, res);
+  await startSession(res, deviceId, { id: row.id, username: row.username, role: row.role }, {
+    userAgent: req.headers.get('user-agent'),
+    ipAddress: clientIp(req),
+  });
+  await audit('auth.login', { userId: row.id, req });
+  return res;
+});

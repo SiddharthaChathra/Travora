@@ -1,7 +1,43 @@
+import path from "path";
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV !== "production";
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+
+// Hosts the browser is allowed to talk to. Keep in sync with real usage;
+// a blocked request shows up as a CSP violation in the browser console.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  // Next.js injects inline bootstrap scripts; nonce-based CSP is a follow-up (docs/SECURITY.md).
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  `img-src 'self' data: blob: ${supabaseUrl} https://images.unsplash.com https://api.dicebear.com https://flagcdn.com https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.tile.openstreetmap.org`,
+  `media-src 'self' blob: ${supabaseUrl} https://assets.mixkit.co`,
+  `connect-src 'self' ${supabaseUrl} https://router.project-osrm.org https://ipapi.co https://open.er-api.com${isDev ? " ws: wss:" : ""}`,
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  ...(isDev ? [] : ["upgrade-insecure-requests"]),
+].join("; ");
+
+const securityHeaders = [
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(self), payment=()" },
+  ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]),
+];
+
 const nextConfig: NextConfig = {
-  // Turbopack options can go here if needed
+  // A stray package-lock.json in the user's home folder made Next pick the wrong workspace root.
+  turbopack: { root: path.resolve(__dirname) },
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
 };
 
 export default nextConfig;

@@ -1,71 +1,62 @@
-import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { db, must } from '@/lib/server/db';
+import { badRequest, ok, parseJson, route } from '@/lib/server/http';
+import { requireUser } from '@/lib/server/auth';
+import { rateLimit } from '@/lib/server/rate-limit';
+import { isOwnMediaUrl } from '@/lib/server/storage';
+import { loadAuthors } from '@/lib/server/social';
+import { createStorySchema } from '@/lib/validations';
 
-export async function GET() {
-  try {
-    const { data: stories, error } = await supabase
-      .from('stories')
-      .select('*')
-      .gt('expires_at', new Date().toISOString())
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.error('Supabase fetch error:', error);
-      return NextResponse.json({ error: 'Failed to fetch stories' }, { status: 500 });
-    }
-
-    if (!stories || stories.length === 0) {
-      return NextResponse.json({ success: true, stories: [] });
-    }
-
-    const authorIds = [...new Set(stories.map(s => s.user_id))];
-
-    const { data: usersData, error: usersError } = await supabase
-      .from('users')
-      .select('id, username, full_name, avatar_url, is_verified')
-      .in('id', authorIds);
-
-    const usersMap: Record<string, any> = {};
-    if (!usersError && usersData) {
-      usersData.forEach(u => {
-        usersMap[u.id] = {
-          name: u.full_name || u.username,
-          username: u.username,
-          avatar: u.avatar_url || 'https://via.placeholder.com/40',
-          isVerified: u.is_verified || false
-        };
-      });
-    }
-
-    // Group stories by user for the frontend format
-    // Frontend expects: { id: "user_id", username: "name", avatar: "url", hasUnseen: true, items: [...] }
-    const groupedStories: Record<string, any> = {};
-
-    stories.forEach(story => {
-      if (!groupedStories[story.user_id]) {
-        groupedStories[story.user_id] = {
-          id: story.user_id,
-          username: usersMap[story.user_id]?.name || 'Unknown',
-          avatar: usersMap[story.user_id]?.avatar || 'https://via.placeholder.com/40',
-          isVerified: usersMap[story.user_id]?.isVerified || false,
-          hasUnseen: true, // We don't track seen status yet in Supabase
-          items: []
-        };
-      }
-      
-      groupedStories[story.user_id].items.push({
-        id: story.id,
-        imageUrl: story.image_url,
-        timestamp: story.created_at,
-        caption: story.caption
-      });
-    });
-
-    const finalStories = Object.values(groupedStories);
-
-    return NextResponse.json({ success: true, stories: finalStories });
-  } catch (error: any) {
-    console.error('Stories Error:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
+interface DbStory {
+  id: string;
+  user_id: string;
+  media_url: string;
+  media_type: 'image' | 'video';
+  caption: string | null;
+  created_at: string;
+  expires_at: string;
 }
+
+/** Active stories from the viewer and the accounts they follow, grouped per author. */
+export const GET = route(async (req) => {
+  const me = requireUser(req);
+  const stories = must(await db().rpc('visible_stories', { p_viewer: me.userId })) as DbStory[];
+  if (stories.length === 0) return ok({ stories: [] });
+
+  const ids = stories.map((s) => s.id);
+  const [authors, views] = await Promise.all([
+    loadAuthors(stories.map((s) => s.user_id)),
+    db().from('story_views').select('story_id').eq('viewer_id', me.userId).in('story_id', ids),
+  ]);
+  const seen = new Set((must(views) as { story_id: string }[]).map((v) => v.story_id));
+
+  const groups = new Map<string, { user: unknown; hasUnseen: boolean; items: unknown[] }>();
+  for (const s of stories) {
+    const user = authors.get(s.user_id);
+    if (!user) continue;
+    const group = groups.get(s.user_id) ?? { user, hasUnseen: false, items: [] };
+    group.items.push({ id: s.id, mediaUrl: s.media_url, mediaType: s.media_type, caption: s.caption, createdAt: s.created_at, seen: seen.has(s.id) });
+    if (!seen.has(s.id)) group.hasUnseen = true;
+    groups.set(s.user_id, group);
+  }
+  // Own stories first, then unseen, then seen.
+  const sorted = [...groups.entries()]
+    .sort(([a, ga], [b, gb]) => (a === me.userId ? -1 : b === me.userId ? 1 : Number(gb.hasUnseen) - Number(ga.hasUnseen)))
+    .map(([, g]) => g);
+  return ok({ stories: sorted });
+});
+
+export const POST = route(async (req) => {
+  const me = requireUser(req);
+  await rateLimit('write', me.userId);
+  const input = await parseJson(req, createStorySchema);
+  if (!isOwnMediaUrl(input.mediaUrl)) throw badRequest('Please upload media through Travora first.');
+
+  const story = must(
+    await db()
+      .from('stories')
+      .insert({ user_id: me.userId, media_url: input.mediaUrl, media_type: input.mediaType, caption: input.caption ?? null })
+      .select('id, media_url, media_type, caption, created_at, expires_at')
+      .single(),
+  ) as Omit<DbStory, 'user_id'>;
+  return ok({ story }, { status: 201 });
+});

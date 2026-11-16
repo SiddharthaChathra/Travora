@@ -1,54 +1,16 @@
-import { NextResponse, NextRequest } from 'next/server';
-import {
-  verifyAccessToken,
-  extractTokenFromRequest,
-  removeAllDeviceSessions,
-} from '@/lib/session';
+import { NextResponse } from 'next/server';
+import { db, must } from '@/lib/server/db';
+import { route } from '@/lib/server/http';
+import { audit, clearAuthCookies, currentUser, deviceIdFrom } from '@/lib/server/auth';
 
-// POST /api/auth/logout-all — Logout all accounts on this device
-export async function POST(request: NextRequest) {
-  try {
-    const token = extractTokenFromRequest(request);
-    if (!token) {
-      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-    }
-
-    try {
-      verifyAccessToken(token);
-    } catch {
-      return NextResponse.json({ error: 'Access token expired or invalid' }, { status: 401 });
-    }
-
-    const body = await request.json();
-    const { deviceId } = body;
-
-    if (!deviceId) {
-      return NextResponse.json({ error: 'deviceId is required' }, { status: 400 });
-    }
-
-    // Delete all sessions for this device
-    const success = await removeAllDeviceSessions(deviceId);
-
-    if (!success) {
-      return NextResponse.json(
-        { error: 'Failed to remove all sessions' },
-        { status: 500 }
-      );
-    }
-
-    const response = NextResponse.json({
-      success: true,
-      message: 'All accounts logged out from this device',
-    });
-
-    // Clear cookie
-    response.cookies.delete('travora_session');
-
-    return response;
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || 'Server error occurred' },
-      { status: 500 }
-    );
+/** Removes every account saved on this device (identified by its httpOnly device cookie). */
+export const POST = route(async (req) => {
+  const deviceId = deviceIdFrom(req);
+  if (deviceId) {
+    must(await db().from('device_sessions').delete().eq('device_id', deviceId));
+    await audit('auth.logout_all_device', { userId: currentUser(req)?.userId ?? null, req });
   }
-}
+  const res = NextResponse.json({ success: true });
+  clearAuthCookies(res);
+  return res;
+});

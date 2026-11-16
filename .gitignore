@@ -47,3 +47,6 @@ next-env.d.ts
 # databases
 *.db
 travora.db
+
+# allow the template
+!.env.example

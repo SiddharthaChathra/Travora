@@ -1,0 +1,232 @@
+// End-to-end API smoke test against a running dev server and the real database.
+// Usage: BASE_URL=http://localhost:3100 node tests/e2e/api-smoke.mjs
+// Creates throwaway accounts named smoke_<random>; deletes nothing (run cleanup SQL afterwards).
+
+const BASE = process.env.BASE_URL ?? 'http://localhost:3100';
+const origin = new URL(BASE).origin;
+const run = Math.random().toString(36).slice(2, 8);
+const PASSWORD = 'Sm0ke!Test#2026';
+
+let failures = 0;
+const check = (name, cond, extra = '') => {
+  if (cond) console.log(`  ✓ ${name}`);
+  else {
+    failures++;
+    console.log(`  ✗ ${name} ${extra}`);
+  }
+};
+
+/** Minimal browser: keeps a cookie jar and sends same-origin headers. */
+class Browser {
+  jar = new Map();
+  async call(method, path, body, { headers = {}, raw } = {}) {
+    const h = { Origin: origin, ...headers };
+    if (this.jar.size) h.Cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+    let payload;
+    if (raw) payload = raw;
+    else if (body !== undefined) {
+      h['Content-Type'] = 'application/json';
+      payload = JSON.stringify(body);
+    }
+    const res = await fetch(BASE + path, { method, headers: h, body: payload, redirect: 'manual' });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair, ...attrs] = c.split(';');
+      const [name, ...v] = pair.split('=');
+      const value = v.join('=');
+      const expired = attrs.some((a) => /max-age=0/i.test(a)) || value === '';
+      if (expired) this.jar.delete(name.trim());
+      else this.jar.set(name.trim(), value);
+    }
+    const text = await res.text();
+    let json;
+    try { json = JSON.parse(text); } catch { json = { raw: text.slice(0, 200) }; }
+    return { status: res.status, json, headers: res.headers };
+  }
+}
+
+const signup = (b, username, extra = {}) =>
+  b.call('POST', '/api/auth/signup', {
+    role: 'traveller', username, email: `${username}@example.test`, password: PASSWORD, fullName: `Smoke ${username}`, ...extra,
+  });
+
+async function main() {
+  console.log(`Smoke run ${run} against ${BASE}\n`);
+  const alice = new Browser();
+  const bob = new Browser();
+  const aliceName = `smoke_a_${run}`;
+  const bobName = `smoke_b_${run}`;
+
+  console.log('Auth');
+  let r = await signup(alice, aliceName, { isPrivate: true });
+  check('signup returns 201 with user', r.status === 201 && r.json.user?.username === aliceName, JSON.stringify(r.json));
+  check('signup sets httpOnly cookies, no tokens in body', alice.jar.has('tv_at') && alice.jar.has('tv_rt') && alice.jar.has('tv_dev') && !('accessToken' in r.json) && !('token' in r.json));
+  check('private flag stored', r.json.user?.isPrivate === true);
+  const aliceId = r.json.user?.id;
+
+  r = await signup(bob, bobName);
+  check('second account created', r.status === 201);
+
+  r = await signup(new Browser(), aliceName);
+  check('duplicate username → 409', r.status === 409, `${r.status}`);
+
+  r = await new Browser().call('POST', '/api/auth/signup', { role: 'traveller', username: 'x', email: 'bad', password: 'weak', fullName: '' });
+  check('invalid signup → 400 with field errors', r.status === 400 && r.json.details);
+
+  r = await alice.call('GET', '/api/auth/me');
+  check('/me works with cookie', r.status === 200 && r.json.user?.id === aliceId);
+  check('/me never returns password hash', !JSON.stringify(r.json).includes('password'));
+
+  r = await new Browser().call('GET', '/api/auth/me');
+  check('/me without cookie → 401', r.status === 401);
+
+  r = await new Browser().call('GET', '/api/auth/me', undefined, { headers: { Cookie: 'tv_at=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.forged' } });
+  check('forged access token → 401 (SEC-01)', r.status === 401);
+
+  r = await new Browser().call('POST', '/api/auth/login', { identifier: aliceName, password: 'Wrong!Pass1' });
+  check('wrong password → 401', r.status === 401);
+
+  r = await new Browser().call('POST', '/api/auth/login', { identifier: `${aliceName}),email.eq.x`, password: PASSWORD });
+  check('filter-injection identifier does not log in (SEC-06)', r.status === 401 || r.status === 400, `${r.status}`);
+
+  const alice2 = new Browser();
+  r = await alice2.call('POST', '/api/auth/login', { identifier: `${aliceName}@example.test`, password: PASSWORD });
+  check('login by email works', r.status === 200);
+
+  console.log('\nRefresh rotation (SEC-10/11)');
+  const oldRt = alice2.jar.get('tv_rt');
+  r = await alice2.call('POST', '/api/auth/refresh');
+  check('refresh rotates the token', r.status === 200 && alice2.jar.get('tv_rt') !== oldRt);
+  const thief = new Browser();
+  thief.jar.set('tv_dev', alice2.jar.get('tv_dev'));
+  thief.jar.set('tv_rt', oldRt);
+  r = await thief.call('POST', '/api/auth/refresh');
+  check('replayed old token within grace window issues no new refresh token', r.status === 200 && thief.jar.get('tv_rt') === oldRt);
+  const noDevice = new Browser();
+  noDevice.jar.set('tv_rt', alice2.jar.get('tv_rt'));
+  r = await noDevice.call('POST', '/api/auth/refresh');
+  check('refresh token without its device cookie → 401', r.status === 401);
+
+  console.log('\nPassword reset (SEC-02/07)');
+  r = await new Browser().call('POST', '/api/auth/forgot-password', { identifier: aliceName });
+  check('forgot-password does not leak the code', r.status === 200 && !/\b\d{6}\b/.test(JSON.stringify(r.json)) && !('otp' in r.json), JSON.stringify(r.json));
+  r = await new Browser().call('POST', '/api/auth/forgot-password', { identifier: `nobody_${run}` });
+  check('unknown account gets the same response', r.status === 200);
+  r = await new Browser().call('POST', '/api/auth/verify-otp', { identifier: aliceName, otp: '000000' });
+  check('wrong code rejected', r.status === 400);
+
+  console.log('\nAccount switching (SEC-04/05)');
+  const attacker = new Browser();
+  await signup(attacker, `smoke_x_${run}`);
+  r = await attacker.call('POST', '/api/auth/switch-account', { targetUserId: aliceId });
+  check('attacker cannot switch into an account not saved on their device', r.status === 404 && r.json.user === undefined, `${r.status}`);
+  r = await attacker.call('POST', '/api/auth/switch-account', { targetUserId: aliceId, deviceId: 'anything' });
+  check('client-supplied deviceId is ignored', r.status === 404);
+  r = await attacker.call('GET', '/api/auth/saved-accounts?deviceId=whatever');
+  check('saved accounts only lists own device', r.status === 200 && r.json.accounts.every((a) => a.username !== aliceName));
+
+  // Real multi-account: Alice adds Bob on her device, then switches.
+  r = await alice.call('POST', '/api/auth/login', { identifier: bobName, password: PASSWORD });
+  r = await alice.call('GET', '/api/auth/saved-accounts');
+  check('device now has two saved accounts', r.json.accounts?.length === 2, JSON.stringify(r.json.accounts?.map((a) => a.username)));
+  r = await alice.call('POST', '/api/auth/switch-account', { targetUserId: aliceId });
+  check('switching between own saved accounts works', r.status === 200 && r.json.user?.id === aliceId);
+
+  console.log('\nCSRF (SEC-15)');
+  r = await alice.call('PUT', '/api/user/privacy', { isPrivate: false }, { headers: { Origin: 'https://evil.example' } });
+  check('cross-origin mutation blocked', r.status === 403);
+
+  console.log('\nUpload (SEC-08)');
+  const html = new Blob(['<html><script>alert(1)</script></html>'], { type: 'image/jpeg' });
+  let form = new FormData();
+  form.append('media', html, 'evil.jpg');
+  r = await alice.call('POST', '/api/upload', undefined, { raw: form });
+  check('HTML disguised as JPEG rejected', r.status === 400, `${r.status} ${JSON.stringify(r.json)}`);
+  form = new FormData();
+  form.append('media', new Blob([new Uint8Array([0xff, 0xd8, 0xff])]), 'x.jpg');
+  r = await new Browser().call('POST', '/api/upload', undefined, { raw: form });
+  check('anonymous upload → 401', r.status === 401);
+
+  // 1x1 PNG
+  const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+  form = new FormData();
+  form.append('media', new Blob([png], { type: 'image/png' }), 'dot.png');
+  r = await alice.call('POST', '/api/upload', undefined, { raw: form });
+  check('valid PNG uploaded and re-encoded to WebP', r.status === 201 && r.json.media?.[0]?.url.endsWith('.webp'), JSON.stringify(r.json));
+  const media = r.json.media ?? [];
+
+  console.log('\nPosts & privacy (SEC-12, BUG-01)');
+  r = await alice.call('POST', '/api/posts', { caption: 'Private sunrise #udupi', media: media.map(({ url, type }) => ({ url, type })) });
+  check('post created', r.status === 201, JSON.stringify(r.json));
+  const postId = r.json.post?.id;
+  check('hashtags extracted', r.json.post?.tags?.includes('udupi'));
+
+  r = await alice.call('POST', '/api/posts', { caption: 'x', media: [{ url: 'https://evil.example/pixel.png', type: 'image' }] });
+  check('external media URL rejected', r.status === 400);
+
+  r = await bob.call('GET', '/api/feed');
+  check('private post hidden from non-follower feed', r.status === 200 && !r.json.feed.some((p) => p.id === postId));
+  r = await bob.call('POST', `/api/posts/${postId}/like`);
+  check('non-follower cannot like private post (404)', r.status === 404);
+
+  r = await bob.call('POST', `/api/follows/${aliceName}`);
+  check('follow on private account → pending request', r.json.status === 'pending', JSON.stringify(r.json));
+  r = await alice.call('GET', '/api/follow-requests');
+  check('owner sees the request', r.json.requests?.some((q) => q.user.username === bobName));
+  r = await alice.call('POST', `/api/follow-requests/${bobName}`, { accept: true });
+  check('owner accepts', r.json.status === 'accepted');
+
+  r = await bob.call('GET', '/api/feed');
+  check('accepted follower now sees private post', r.json.feed?.some((p) => p.id === postId));
+  r = await bob.call('POST', `/api/posts/${postId}/like`);
+  check('like works', r.status === 200 && r.json.likes === 1, JSON.stringify(r.json));
+  r = await bob.call('POST', `/api/posts/${postId}/like`);
+  check('like is idempotent', r.json.likes === 1);
+  r = await bob.call('POST', `/api/posts/${postId}/comments`, { text: 'Beautiful!' });
+  check('comment works', r.status === 201);
+  r = await bob.call('POST', `/api/posts/${postId}/save`);
+  check('save works', r.json.saved === true);
+  r = await bob.call('GET', '/api/feed');
+  const seen = r.json.feed?.find((p) => p.id === postId);
+  check('feed reflects likedByMe/savedByMe/commentsCount', seen?.likedByMe && seen?.savedByMe && seen?.commentsCount === 1);
+
+  r = await alice.call('GET', '/api/notifications');
+  check('owner got like/comment/request notifications', ['like', 'comment', 'follow_request'].every((t) => r.json.notifications?.some((n) => n.type === t)), JSON.stringify(r.json.notifications?.map((n) => n.type)));
+
+  console.log('\nStories & messages (BUG-02/05)');
+  r = await alice.call('POST', '/api/stories', { mediaUrl: media[0]?.url, mediaType: 'image' });
+  check('story created', r.status === 201);
+  r = await bob.call('GET', '/api/stories');
+  check('follower sees story tray grouped by user', r.json.stories?.[0]?.user?.username === aliceName && r.json.stories[0].hasUnseen === true, JSON.stringify(r.json));
+  r = await bob.call('POST', '/api/messages', { receiverUsername: aliceName, text: 'Hi Alice!' });
+  check('message sent', r.status === 201);
+  r = await alice.call('GET', `/api/messages?with=${bobName}`);
+  check('conversation loads', r.json.messages?.length === 1 && r.json.messages[0].text === 'Hi Alice!');
+
+  console.log('\nAccount type');
+  r = await alice.call('PUT', '/api/user/update', { travellerType: 'vlogger' });
+  check('switch to vlogger forces public', r.json.user?.travellerType === 'vlogger' && r.json.user?.isPrivate === false);
+  r = await alice.call('PUT', '/api/user/privacy', { isPrivate: true });
+  check('vlogger cannot go private', r.status === 400);
+  r = await alice.call('PUT', '/api/user/update', { travellerType: 'normal' });
+  check('switching back requires a privacy choice', r.status === 400);
+  r = await alice.call('PUT', '/api/user/update', { travellerType: 'normal', isPrivate: true });
+  check('switch back to normal + private', r.json.user?.isPrivate === true);
+
+  console.log('\nLogout');
+  r = await alice.call('POST', '/api/auth/logout');
+  check('logout switches to the other saved account', r.status === 200 && r.json.user?.username === bobName, JSON.stringify(r.json.user));
+  r = await alice.call('POST', '/api/auth/logout-all');
+  check('logout-all clears the device', r.status === 200 && !alice.jar.has('tv_at'));
+
+  console.log(`\nSecurity headers`);
+  const page = await fetch(BASE + '/api/auth/saved-accounts');
+  check('CSP + nosniff + frame protection present', !!page.headers.get('content-security-policy') && page.headers.get('x-content-type-options') === 'nosniff' && page.headers.get('x-frame-options') === 'DENY');
+
+  console.log(`\n${failures === 0 ? 'ALL PASSED' : `${failures} FAILED`} (run ${run})`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
