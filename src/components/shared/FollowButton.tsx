@@ -47,16 +47,16 @@ export default function FollowButton({ isFollowing, onToggle, className = '' }: 
   // Animation variants for background, text color, and border
   const buttonVariants = {
     follow: {
-      background: 'linear-gradient(135deg, #f59e0b 0%, #ec4899 50%, #8b5cf6 100%)',
+      background: 'linear-gradient(135deg, #f59e0b 0%, #1d6fd1 50%, #ff7a59 100%)',
       color: '#ffffff',
       border: '1px solid transparent',
-      boxShadow: '0 4px 10px rgba(236, 72, 153, 0.2)',
+      boxShadow: '0 4px 10px rgba(29, 111, 209, 0.2)',
     },
     checkmark: {
-      background: 'linear-gradient(135deg, #f59e0b 0%, #ec4899 50%, #8b5cf6 100%)',
+      background: 'linear-gradient(135deg, #f59e0b 0%, #1d6fd1 50%, #ff7a59 100%)',
       color: '#ffffff',
       border: '1px solid transparent',
-      boxShadow: '0 4px 10px rgba(236, 72, 153, 0.2)',
+      boxShadow: '0 4px 10px rgba(29, 111, 209, 0.2)',
     },
     following: {
       background: 'rgba(255, 255, 255, 0.08)',

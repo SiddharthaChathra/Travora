@@ -77,7 +77,7 @@ export default function VentureTeamPage() {
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                     <span style={{
-                      background: m.role === 'owner' ? 'rgba(236,72,153,0.15)' : m.role === 'manager' ? 'rgba(59,130,246,0.15)' : 'rgba(148,163,184,0.15)',
+                      background: m.role === 'owner' ? 'rgba(29, 111, 209,0.15)' : m.role === 'manager' ? 'rgba(59,130,246,0.15)' : 'rgba(148,163,184,0.15)',
                       color: m.role === 'owner' ? 'var(--primary)' : m.role === 'manager' ? '#60a5fa' : '#cbd5e1',
                       fontSize: '10px',
                       fontWeight: 800,

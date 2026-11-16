@@ -86,7 +86,7 @@ interface ConfettiParticle {
   vy: number;
 }
 
-const CONFETTI_COLORS = ['#f59e0b', '#3b82f6', '#10b981', '#a855f7', '#f43f5e', '#06b6d4'];
+const CONFETTI_COLORS = ['#f59e0b', '#3b82f6', '#10b981', '#ff7a59', '#f43f5e', '#06b6d4'];
 
 function makeConfetti(): ConfettiParticle[] {
   return Array.from({ length: 60 }, (_, i) => ({
@@ -102,8 +102,8 @@ function makeConfetti(): ConfettiParticle[] {
 
 /** Opening chat lines shown when a viewer joins a (sample) live stream. */
 const INITIAL_LIVE_CHATS = [
-  { id: 'chat-1', user: 'backpacker_alex', text: 'This stream is absolutely insane! 😍', avatarColor: '#ec4899', isVerified: true },
-  { id: 'chat-2', user: 'wanderlust_jen', text: 'So clean! Adds to my bucket list.', avatarColor: '#8b5cf6' },
+  { id: 'chat-1', user: 'backpacker_alex', text: 'This stream is absolutely insane! 😍', avatarColor: '#1d6fd1', isVerified: true },
+  { id: 'chat-2', user: 'wanderlust_jen', text: 'So clean! Adds to my bucket list.', avatarColor: '#ff7a59' },
   { id: 'chat-3', user: 'nature_seeker', text: 'Woooooah! 🏔️', avatarColor: '#14b8a6' },
   { id: 'chat-4', user: 'explorer_sam', text: 'Stunning sunset quality!', avatarColor: '#f59e0b', isVerified: true }
 ];
@@ -301,7 +301,7 @@ const followRequestsPanelVariants = {
     scale: 0.97,
     y: -10,
     filter: 'blur(4px)',
-    boxShadow: '0 0 0px rgba(139, 92, 246, 0)',
+    boxShadow: '0 0 0px rgba(255, 122, 89, 0)',
     borderColor: 'rgba(255, 255, 255, 0.06)',
     transition: {
       height: { duration: 0.3, ease: [0.16, 1, 0.3, 1] },
@@ -321,10 +321,10 @@ const followRequestsPanelVariants = {
     scale: 1,
     y: 0,
     filter: 'blur(0px)',
-    borderColor: ['rgba(139, 92, 246, 0.8)', 'rgba(139, 92, 246, 0.3)', 'rgba(255, 255, 255, 0.08)'],
+    borderColor: ['rgba(255, 122, 89, 0.8)', 'rgba(255, 122, 89, 0.3)', 'rgba(255, 255, 255, 0.08)'],
     boxShadow: [
-      '0 0 15px rgba(139, 92, 246, 0.4), inset 0 0 8px rgba(139, 92, 246, 0.2)',
-      '0 0 8px rgba(139, 92, 246, 0.15)',
+      '0 0 15px rgba(255, 122, 89, 0.4), inset 0 0 8px rgba(255, 122, 89, 0.2)',
+      '0 0 8px rgba(255, 122, 89, 0.15)',
       '0 4px 16px rgba(0, 0, 0, 0.15)'
     ],
     transition: {
@@ -363,10 +363,10 @@ const shareDropdownVariants = {
     scale: 1,
     y: 0,
     filter: 'blur(0px)',
-    borderColor: ['rgba(139, 92, 246, 0.8)', 'rgba(139, 92, 246, 0.3)', 'rgba(255, 255, 255, 0.08)'],
+    borderColor: ['rgba(255, 122, 89, 0.8)', 'rgba(255, 122, 89, 0.3)', 'rgba(255, 255, 255, 0.08)'],
     boxShadow: [
-      '0 0 15px rgba(139, 92, 246, 0.4), inset 0 0 8px rgba(139, 92, 246, 0.2)',
-      '0 0 8px rgba(139, 92, 246, 0.15)',
+      '0 0 15px rgba(255, 122, 89, 0.4), inset 0 0 8px rgba(255, 122, 89, 0.2)',
+      '0 0 8px rgba(255, 122, 89, 0.15)',
       '0 4px 16px rgba(0, 0, 0, 0.15)'
     ],
     transition: {
@@ -454,11 +454,11 @@ export default function Home() {
     const initials = cleanName.split('_').map(n => n[0]).join('').toUpperCase().slice(0, 2);
 
     const gradients = [
-      'linear-gradient(135deg, #f59e0b 0%, #ec4899 100%)',
-      'linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%)',
+      'linear-gradient(135deg, #f59e0b 0%, #1d6fd1 100%)',
+      'linear-gradient(135deg, #3b82f6 0%, #ff7a59 100%)',
       'linear-gradient(135deg, #10b981 0%, #059669 100%)',
       'linear-gradient(135deg, #f43f5e 0%, #be123c 100%)',
-      'linear-gradient(135deg, #a855f7 0%, #6366f1 100%)'
+      'linear-gradient(135deg, #ff7a59 0%, #ff8f6b 100%)'
     ];
 
     const hash = cleanName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
@@ -513,9 +513,9 @@ export default function Home() {
           <stop offset="100%" stopColor="#713f12" />
         </linearGradient>
         <linearGradient id="cosmicRing" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#ec4899" />
-          <stop offset="50%" stopColor="#a855f7" />
-          <stop offset="100%" stopColor="#6366f1" />
+          <stop offset="0%" stopColor="#1d6fd1" />
+          <stop offset="50%" stopColor="#ff7a59" />
+          <stop offset="100%" stopColor="#ff8f6b" />
         </linearGradient>
         <linearGradient id="tealRing" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#22d3ee" />
@@ -597,13 +597,13 @@ export default function Home() {
         return renderMedallionWrapper('cosmicRing', (
           <g transform="translate(18, 18) scale(1.85)" stroke="url(#cosmicRing)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
             {/* Globe latitude/longitude */}
-            <circle cx="12" cy="12" r="9" fill="rgba(168, 85, 247, 0.08)" />
+            <circle cx="12" cy="12" r="9" fill="rgba(255, 122, 89, 0.08)" />
             <path d="M3 12h18" />
             <path d="M12 3v18" />
             <path d="M12 3a15.3 15.3 0 0 1 4 9 15.3 15.3 0 0 1-4 9 15.3 15.3 0 0 1-4-9 15.3 15.3 0 0 1 4-9z" />
             {/* Orbital path lines */}
-            <ellipse cx="12" cy="12" rx="11" ry="3.5" transform="rotate(-30 12 12)" stroke="#ec4899" strokeWidth="0.8" strokeDasharray="3 2" />
-            <ellipse cx="12" cy="12" rx="11" ry="3.5" transform="rotate(40 12 12)" stroke="#6366f1" strokeWidth="0.8" strokeDasharray="3 2" />
+            <ellipse cx="12" cy="12" rx="11" ry="3.5" transform="rotate(-30 12 12)" stroke="#1d6fd1" strokeWidth="0.8" strokeDasharray="3 2" />
+            <ellipse cx="12" cy="12" rx="11" ry="3.5" transform="rotate(40 12 12)" stroke="#ff8f6b" strokeWidth="0.8" strokeDasharray="3 2" />
           </g>
         ));
 
@@ -653,7 +653,7 @@ export default function Home() {
             {/* Map pin */}
             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" fill="rgba(244, 63, 94, 0.08)" />
             {/* Heart shape center */}
-            <path d="M12 7.6c-0.8-1-2.2-1.3-3.2-0.5s-1.2 2.3-0.2 3.3l3.4 3.4 3.4-3.4c1-1 0.8-2.5-0.2-3.3s-2.4-0.5-3.2 0.5z" fill="#ec4899" />
+            <path d="M12 7.6c-0.8-1-2.2-1.3-3.2-0.5s-1.2 2.3-0.2 3.3l3.4 3.4 3.4-3.4c1-1 0.8-2.5-0.2-3.3s-2.4-0.5-3.2 0.5z" fill="#1d6fd1" />
             {/* Local concentric ring ticks */}
             <circle cx="12" cy="10" r="7" strokeDasharray="3 3" opacity="0.6" />
           </g>
@@ -706,10 +706,10 @@ export default function Home() {
         return renderMedallionWrapper('cosmicRing', (
           <g transform="translate(18, 18) scale(1.85)" stroke="url(#cosmicRing)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
             {/* Shield backer */}
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="rgba(99, 102, 241, 0.08)" />
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="rgba(255, 143, 107, 0.08)" />
             {/* Perspective Winding Road */}
             <path d="M12 4l-4 14h8l-4-14z" />
-            <path d="M12 4v14" stroke="#6366f1" strokeDasharray="2 2" strokeWidth="1.5" />
+            <path d="M12 4v14" stroke="#ff8f6b" strokeDasharray="2 2" strokeWidth="1.5" />
           </g>
         ));
 
@@ -718,7 +718,7 @@ export default function Home() {
           <g transform="translate(18, 18) scale(1.85)" stroke="url(#cosmicRing)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
             {/* Three land landmarks (Pyramids, Torii, Column) */}
             {/* Pyramids */}
-            <polygon points="2 18 6 10 11 18" fill="rgba(236, 72, 153, 0.1)" />
+            <polygon points="2 18 6 10 11 18" fill="rgba(29, 111, 209, 0.1)" />
             {/* Torii Gate */}
             <path d="M14 18v-7h6v7m-8-5h10M12 11h10" strokeWidth="1.5" />
             {/* Roman column */}
@@ -1015,7 +1015,7 @@ export default function Home() {
   /** Floats a heart up from (x, y) in the player; it removes itself after 1.5s. */
   const spawnLocalHeart = (x: number, y: number) => {
     const heartId = uniqueNumericId();
-    const color = pickRandom(['#ec4899', '#f43f5e', '#ef4444', '#a855f7', '#3b82f6']);
+    const color = pickRandom(['#1d6fd1', '#f43f5e', '#ef4444', '#ff7a59', '#3b82f6']);
     setLocalHearts(prev => [...prev, { id: heartId, x, y, color, drift: randomBetween(-20, 20) }]);
     setTimeout(() => {
       setLocalHearts(prev => prev.filter(h => h.id !== heartId));
@@ -1037,7 +1037,7 @@ export default function Home() {
     if (!viewerLiveStream) return;
     const interval = setInterval(() => {
       if (Math.random() > 0.4) {
-        const colors = ['#ec4899', '#f43f5e', '#ef4444', '#a855f7', '#10b981', '#f59e0b'];
+        const colors = ['#1d6fd1', '#f43f5e', '#ef4444', '#ff7a59', '#10b981', '#f59e0b'];
         const randomColor = colors[Math.floor(Math.random() * colors.length)];
         const heartId = Date.now() + Math.random();
         const x = 70 + Math.random() * 20;
@@ -1109,7 +1109,7 @@ export default function Home() {
 
     const mockUsers = [
       { user: 'globetrotter_dave', color: '#3b82f6', isVerified: false },
-      { user: 'clara_adventures', color: '#ec4899', isVerified: true },
+      { user: 'clara_adventures', color: '#1d6fd1', isVerified: true },
       { user: 'zen_nomad', color: '#10b981', isVerified: false },
       { user: 'peak_chaser', color: '#f59e0b', isVerified: false },
       { user: 'beach_babe', color: '#14b8a6', isVerified: true }
@@ -1692,9 +1692,9 @@ export default function Home() {
     playUISound('click');
 
     // Dynamically update background mood glow color based on category
-    let moodColor = 'rgba(139, 92, 246, 0.15)';
+    let moodColor = 'rgba(255, 122, 89, 0.15)';
     if (cat === 'Mountains') moodColor = 'rgba(59, 130, 246, 0.15)';
-    else if (cat === 'Beaches') moodColor = 'rgba(236, 72, 153, 0.15)';
+    else if (cat === 'Beaches') moodColor = 'rgba(29, 111, 209, 0.15)';
     else if (cat === 'Tropical') moodColor = 'rgba(245, 158, 11, 0.15)';
     else if (cat === 'Cities') moodColor = 'rgba(16, 185, 129, 0.15)';
     else if (cat === 'Winter') moodColor = 'rgba(6, 182, 212, 0.15)';
@@ -1888,7 +1888,7 @@ export default function Home() {
       soundtrack: 'Nomad Vlogs - Original Audio',
       likes: 1205,
       comments: 89,
-      imageGradient: 'linear-gradient(to bottom, #0284c7, #8b5cf6, #ec4899)'
+      imageGradient: 'linear-gradient(to bottom, #0284c7, #ff7a59, #1d6fd1)'
     },
     {
       id: 'reel-2',
@@ -1931,7 +1931,7 @@ export default function Home() {
       soundtrack: 'Travel Guru - Kyoto Lofi Beat',
       likes: 4521,
       comments: 230,
-      imageGradient: 'linear-gradient(to bottom, #fbcfe8, #f472b6, #db2777)'
+      imageGradient: 'linear-gradient(to bottom, #fbcfe8, #5aa2ff, #1659ad)'
     },
     {
       id: 'reel-ref-2',
@@ -2211,7 +2211,7 @@ export default function Home() {
   }, [user?.id]);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [liveUpticks, setLiveUpticks] = useState<Record<number, number>>({});
-  const [categoryMoodColor, setCategoryMoodColor] = useState('rgba(139, 92, 246, 0.15)'); // default violet glow
+  const [categoryMoodColor, setCategoryMoodColor] = useState('rgba(255, 122, 89, 0.15)'); // default violet glow
   const [typedPlaceholderIndex, setTypedPlaceholderIndex] = useState(0);
   const [typedText, setTypedText] = useState('');
 
@@ -3122,16 +3122,16 @@ export default function Home() {
     { id: 'ms-1', title: 'First Flight', desc: 'Booked and took first flight to a new destination.', unlocked: true, date: 'March 14, 2025', points: 100, badgeColor: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', rarity: 'common', rarityPercent: '85%', statValue: '1 flight' },
     { id: 'ms-2', title: 'Mountain Conqueror', desc: 'Ascended above 4,000m altitude in Leh pass.', unlocked: true, date: 'May 20, 2025', points: 250, badgeColor: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)', rarity: 'epic', rarityPercent: '18%', statValue: '4,200m alt' },
     { id: 'ms-3', title: 'Tropical Nomad', desc: 'Vlogged live in Ubud cafes and beach settings.', unlocked: true, date: 'June 02, 2025', points: 200, badgeColor: 'linear-gradient(135deg, #10b981 0%, #047857 100%)', rarity: 'rare', rarityPercent: '45%', statValue: '3 cafes' },
-    { id: 'ms-4', title: 'Globetrotter Pro', desc: 'Visit 5 or more countries around the world.', unlocked: false, progress: '3/5', points: 500, badgeColor: 'linear-gradient(135deg, #a855f7 0%, #7e22ce 100%)', rarity: 'legendary', rarityPercent: '4%', statValue: '3/5 countries' },
+    { id: 'ms-4', title: 'Globetrotter Pro', desc: 'Visit 5 or more countries around the world.', unlocked: false, progress: '3/5', points: 500, badgeColor: 'linear-gradient(135deg, #ff7a59 0%, #7e22ce 100%)', rarity: 'legendary', rarityPercent: '4%', statValue: '3/5 countries' },
     { id: 'ms-5', title: 'Storyteller Master', desc: 'Uploaded 5 or more vlogs or posts to Travora.', unlocked: true, date: 'June 28, 2026', points: 300, badgeColor: 'linear-gradient(135deg, #f43f5e 0%, #be123c 100%)', rarity: 'legendary', rarityPercent: '9%', statValue: '7 posts' },
     { id: 'ms-6', title: 'Passport Stamped', desc: 'Completed your first international trip.', unlocked: true, date: 'June 29, 2026', points: 150, badgeColor: 'linear-gradient(135deg, #06b6d4 0%, #0891b2 100%)', rarity: 'common', rarityPercent: '72%', statValue: '1 stamp' },
     { id: 'ms-7', title: 'Night Owl Explorer', desc: 'Checked in at a destination after midnight local time.', unlocked: true, date: 'June 30, 2026', points: 180, badgeColor: 'linear-gradient(135deg, #475569 0%, #1e293b 100%)', rarity: 'common', rarityPercent: '61%', statValue: '01:24 AM' },
-    { id: 'ms-8', title: 'Local Favorite', desc: 'Had a post liked by 50+ people from the destination country.', unlocked: false, progress: '38/50', points: 350, badgeColor: 'linear-gradient(135deg, #f43f5e 0%, #d946ef 100%)', rarity: 'epic', rarityPercent: '12%', statValue: '38/50 likes' },
+    { id: 'ms-8', title: 'Local Favorite', desc: 'Had a post liked by 50+ people from the destination country.', unlocked: false, progress: '38/50', points: 350, badgeColor: 'linear-gradient(135deg, #f43f5e 0%, #ff7a59 100%)', rarity: 'epic', rarityPercent: '12%', statValue: '38/50 likes' },
     { id: 'ms-9', title: 'Streak Keeper', desc: 'Posted travel content for 7 consecutive days.', unlocked: false, progress: '5/7', points: 400, badgeColor: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)', rarity: 'epic', rarityPercent: '8%', statValue: '5/7 days' },
     { id: 'ms-10', title: 'Hidden Gem Hunter', desc: 'Tagged a location with fewer than 100 prior check-ins.', unlocked: false, progress: '0/1', points: 600, badgeColor: 'linear-gradient(135deg, #14b8a6 0%, #0f766e 100%)', rarity: 'legendary', rarityPercent: '2%', statValue: '0/1 gems' },
     { id: 'ms-11', title: 'Community Builder', desc: 'Reached 1,000 followers on Travora.', unlocked: true, date: 'July 02, 2026', points: 300, badgeColor: 'linear-gradient(135deg, #84cc16 0%, #4d7c0f 100%)', rarity: 'rare', rarityPercent: '27%', statValue: '1,048 followers' },
-    { id: 'ms-12', title: 'Road Warrior', desc: 'Logged 5,000+ km of travel distance in-app.', unlocked: false, progress: '4200/5000', points: 700, badgeColor: 'linear-gradient(135deg, #6366f1 0%, #4338ca 100%)', rarity: 'legendary', rarityPercent: '3%', statValue: '4,200/5,000 km' },
-    { id: 'ms-13', title: 'Culture Seeker', desc: 'Visited destinations across 3 different continents.', unlocked: false, progress: '2/3', points: 800, badgeColor: 'linear-gradient(135deg, #ec4899 0%, #be123c 100%)', rarity: 'legendary', rarityPercent: '1.5%', statValue: '2/3 continents' }
+    { id: 'ms-12', title: 'Road Warrior', desc: 'Logged 5,000+ km of travel distance in-app.', unlocked: false, progress: '4200/5000', points: 700, badgeColor: 'linear-gradient(135deg, #ff8f6b 0%, #4338ca 100%)', rarity: 'legendary', rarityPercent: '3%', statValue: '4,200/5,000 km' },
+    { id: 'ms-13', title: 'Culture Seeker', desc: 'Visited destinations across 3 different continents.', unlocked: false, progress: '2/3', points: 800, badgeColor: 'linear-gradient(135deg, #1d6fd1 0%, #be123c 100%)', rarity: 'legendary', rarityPercent: '1.5%', statValue: '2/3 continents' }
   ]);
 
   // Crest click click click click click easter egg state
@@ -3793,7 +3793,7 @@ export default function Home() {
         {showSplash && (
           <div className={`splash-container ${fadeClass}`}>
             <div className="splash-logo-wrapper" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <Logo theme={theme} width={130} showText={true} />
+              <Logo theme={theme} width={150} showText={true} animated />
               <div className="splash-progress-bar">
                 <div className="splash-progress-line" />
               </div>
@@ -3897,7 +3897,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -3932,7 +3932,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -3967,7 +3967,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4003,7 +4003,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4041,7 +4041,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4075,7 +4075,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4113,7 +4113,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4166,7 +4166,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -5033,12 +5033,12 @@ export default function Home() {
                           filter: 'blur(0px)',
                           borderColor: [
                             'rgba(255, 255, 255, 0.08)',
-                            'rgba(139, 92, 246, 0.8)',
+                            'rgba(255, 122, 89, 0.8)',
                             'rgba(255, 255, 255, 0.08)'
                           ],
                           boxShadow: [
                             '0 4px 10px rgba(0,0,0,0.5)',
-                            '0 12px 30px rgba(139, 92, 246, 0.25)',
+                            '0 12px 30px rgba(255, 122, 89, 0.25)',
                             '0 12px 32px rgba(0, 0, 0, 0.6)'
                           ],
                           transition: {
@@ -5161,7 +5161,7 @@ export default function Home() {
                               {user.avatarUrl ? (
                                 <img src={user.avatarUrl} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                               ) : (
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', background: 'linear-gradient(135deg, #f59e0b 0%, #ec4899 100%)', color: 'white', fontWeight: 800, fontSize: '15px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', background: 'linear-gradient(135deg, #f59e0b 0%, #1d6fd1 100%)', color: 'white', fontWeight: 800, fontSize: '15px' }}>
                                   {user.fullName.charAt(0).toUpperCase()}
                                 </div>
                               )}
@@ -5217,10 +5217,10 @@ export default function Home() {
                                   fontSize: '9px',
                                   fontWeight: 800,
                                   color: 'var(--primary)',
-                                  background: 'rgba(236,72,153,0.1)',
+                                  background: 'rgba(29, 111, 209,0.1)',
                                   padding: '1px 5px',
                                   borderRadius: '6px',
-                                  border: '1px solid rgba(236,72,153,0.15)',
+                                  border: '1px solid rgba(29, 111, 209,0.15)',
                                   textTransform: 'uppercase',
                                   letterSpacing: '0.3px'
                                 }}
@@ -5642,7 +5642,7 @@ export default function Home() {
                                         backgroundPosition: 'center',
                                       }} />
                                       <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                        <span style={{ fontSize: '9px', fontWeight: 700, color: '#ec4899', letterSpacing: '0.5px', textTransform: 'uppercase' }}>
+                                        <span style={{ fontSize: '9px', fontWeight: 700, color: '#1d6fd1', letterSpacing: '0.5px', textTransform: 'uppercase' }}>
                                           Verified Venture Offer
                                         </span>
                                         <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -6226,7 +6226,7 @@ export default function Home() {
                                       padding: '4px 8px',
                                       fontSize: '10px',
                                       fontWeight: 600,
-                                      background: active ? 'rgba(236,72,153,0.15)' : 'rgba(255,255,255,0.02)',
+                                      background: active ? 'rgba(29, 111, 209,0.15)' : 'rgba(255,255,255,0.02)',
                                       border: active ? '1px solid var(--primary)' : '1px solid rgba(255,255,255,0.04)',
                                       borderRadius: '6px',
                                       color: active ? 'var(--primary)' : 'var(--text-secondary)',
@@ -6338,7 +6338,7 @@ export default function Home() {
                                     display: 'flex',
                                     gap: '12px',
                                     alignItems: 'center',
-                                    background: isSelected ? 'rgba(236,72,153,0.1)' : 'var(--card-bg)',
+                                    background: isSelected ? 'rgba(29, 111, 209,0.1)' : 'var(--card-bg)',
                                     borderColor: isSelected ? 'var(--primary)' : isHovered ? 'rgba(255,255,255,0.15)' : 'var(--card-border)',
                                     borderWidth: '1px',
                                     borderStyle: 'solid',
@@ -6452,7 +6452,7 @@ export default function Home() {
                                     title="Likes"
                                     onClick={(e) => { e.stopPropagation(); playUISound('tap'); }}
                                   >
-                                    <svg width="11" height="11" fill="currentColor" style={{ color: '#ec4899', marginRight: '2px' }} viewBox="0 0 24 24">
+                                    <svg width="11" height="11" fill="currentColor" style={{ color: '#1d6fd1', marginRight: '2px' }} viewBox="0 0 24 24">
                                       <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
                                     </svg>
                                     <span className="stat-count-text">{totalLikes}</span>
@@ -6583,7 +6583,7 @@ export default function Home() {
                       onClick={() => setCreateChoice('post')}
                       style={{ cursor: 'pointer', padding: '32px 24px', borderRadius: '16px', border: '1px solid var(--card-border)', background: 'var(--card-bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', transition: 'all 0.3s ease' }}
                     >
-                      <div className="choice-icon-wrapper" style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(236,72,153,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
+                      <div className="choice-icon-wrapper" style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(29, 111, 209,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
                         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <rect x="3" y="3" width="18" height="18" rx="5" ry="5" />
                           <line x1="12" y1="8" x2="12" y2="16" />
@@ -7570,7 +7570,7 @@ export default function Home() {
                                   className={`action-btn-preview save-btn ${isPreviewSaved ? 'saved' : ''}`}
                                   onClick={() => setIsPreviewSaved(!isPreviewSaved)}
                                 >
-                                  <svg width="22" height="22" fill={isPreviewSaved ? "#ec4899" : "none"} stroke={isPreviewSaved ? "#ec4899" : "currentColor"} strokeWidth="2" viewBox="0 0 24 24">
+                                  <svg width="22" height="22" fill={isPreviewSaved ? "#1d6fd1" : "none"} stroke={isPreviewSaved ? "#1d6fd1" : "currentColor"} strokeWidth="2" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z" />
                                   </svg>
                                 </button>
@@ -7796,7 +7796,7 @@ export default function Home() {
                               overflow: 'hidden',
                               borderRadius: '12px',
                               border: '1px solid rgba(255, 255, 255, 0.08)',
-                              boxShadow: stream.isHovered ? '0 8px 24px rgba(0,0,0,0.5), 0 0 12px rgba(236,72,153,0.15)' : '0 4px 10px rgba(0,0,0,0.2)',
+                              boxShadow: stream.isHovered ? '0 8px 24px rgba(0,0,0,0.5), 0 0 12px rgba(29, 111, 209,0.15)' : '0 4px 10px rgba(0,0,0,0.2)',
                               transition: 'all 0.3s ease'
                             }}>
                               {stream.isHovered && stream.videoUrl ? (
@@ -7904,7 +7904,7 @@ export default function Home() {
                           <circle cx="12" cy="12" r="10" />
                           <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                           <path d="M2 12h20" />
-                          <circle cx="12" cy="12" r="3" fill="#ec4899" opacity="0.3" />
+                          <circle cx="12" cy="12" r="3" fill="#1d6fd1" opacity="0.3" />
                         </svg>
                       </div>
                       <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>No Live Streams Active</h3>
@@ -8347,7 +8347,7 @@ export default function Home() {
                                   setDashboardLikes(0);
                                   setDashboardChatRate(0);
                                 }}
-                                style={{ width: '100%', height: '46px', fontSize: '15px', background: 'var(--brand-gradient)', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 15px rgba(236,72,153,0.4)' }}
+                                style={{ width: '100%', height: '46px', fontSize: '15px', background: 'var(--brand-gradient)', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 15px rgba(29, 111, 209,0.4)' }}
                               >
                                 Go Live Now
                               </button>
@@ -8504,7 +8504,7 @@ export default function Home() {
                         </div>
                         <div className="discover-premium-card" style={{ padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--card-border)', background: 'var(--card-bg)' }}>
                           <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Likes Count</span>
-                          <span style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px', display: 'block', color: '#ec4899' }}>
+                          <span style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px', display: 'block', color: '#1d6fd1' }}>
                             {formatCount(dashboardLikes)}
                           </span>
                         </div>
@@ -8563,8 +8563,8 @@ export default function Home() {
                               <svg viewBox="0 0 400 120" style={{ width: '100%', height: '100%' }}>
                                 <defs>
                                   <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stopColor="#ec4899" stopOpacity="0.4" />
-                                    <stop offset="100%" stopColor="#ec4899" stopOpacity="0" />
+                                    <stop offset="0%" stopColor="#1d6fd1" stopOpacity="0.4" />
+                                    <stop offset="100%" stopColor="#1d6fd1" stopOpacity="0" />
                                   </linearGradient>
                                 </defs>
                                 <line x1="0" y1="30" x2="400" y2="30" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
@@ -8578,7 +8578,7 @@ export default function Home() {
                                 <path
                                   d="M 0,110 L 40,80 L 80,95 L 120,60 L 160,40 L 200,45 L 240,30 L 280,50 L 320,25 L 360,15 L 400,10"
                                   fill="none"
-                                  stroke="#ec4899"
+                                  stroke="#1d6fd1"
                                   strokeWidth="2.5"
                                   strokeLinecap="round"
                                 />
@@ -8744,8 +8744,8 @@ export default function Home() {
                           <svg className="avatar-progress-ring-svg" width="102" height="102" viewBox="0 0 102 102">
                             <defs>
                               <linearGradient id="avatarRingGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                <stop offset="0%" stopColor="#ec4899" />
-                                <stop offset="50%" stopColor="#a855f7" />
+                                <stop offset="0%" stopColor="#1d6fd1" />
+                                <stop offset="50%" stopColor="#ff7a59" />
                                 <stop offset="100%" stopColor="#f59e0b" />
                               </linearGradient>
                             </defs>
@@ -8822,7 +8822,7 @@ export default function Home() {
                               /* OWNER VIEW ACTION BUTTONS */
                               <>
                                 <motion.button
-                                  whileHover={{ scale: 1.03, boxShadow: '0 4px 15px rgba(236,72,153,0.3)' }}
+                                  whileHover={{ scale: 1.03, boxShadow: '0 4px 15px rgba(29, 111, 209,0.3)' }}
                                   whileTap={{ scale: 0.97 }}
                                   className="profile-primary-action-btn shimmer-sweep"
                                   onClick={() => router.push('/settings/profile')}
@@ -8864,7 +8864,7 @@ export default function Home() {
                               /* GUEST VIEW ADAPTIVE ACTION BUTTONS */
                               <>
                                 <motion.button
-                                  whileHover={{ scale: 1.03, boxShadow: followedUsers.has(profileOwnerUser.username) ? 'none' : '0 4px 15px rgba(236,72,153,0.3)' }}
+                                  whileHover={{ scale: 1.03, boxShadow: followedUsers.has(profileOwnerUser.username) ? 'none' : '0 4px 15px rgba(29, 111, 209,0.3)' }}
                                   whileTap={{ scale: 0.97 }}
                                   className={`profile-primary-action-btn shimmer-sweep ${followedUsers.has(profileOwnerUser.username) ? 'btn-ghost-nomad' : ''}`}
                                   onClick={() => {
@@ -9243,7 +9243,7 @@ export default function Home() {
                                   <path d="M9 16l2 2 4-4" />
                                 </svg>
                                 My Planned Trips
-                                <span style={{ fontSize: '10px', background: 'rgba(236,72,153,0.1)', color: 'var(--primary)', padding: '2px 8px', borderRadius: '20px', fontWeight: 700 }}>
+                                <span style={{ fontSize: '10px', background: 'rgba(29, 111, 209,0.1)', color: 'var(--primary)', padding: '2px 8px', borderRadius: '20px', fontWeight: 700 }}>
                                   {plannedTrips.length}
                                 </span>
                               </h3>
@@ -9356,8 +9356,8 @@ export default function Home() {
                                           }}
                                           style={{
                                             padding: '8px 16px',
-                                            background: 'rgba(236,72,153,0.1)',
-                                            border: '1px solid rgba(236,72,153,0.2)',
+                                            background: 'rgba(29, 111, 209,0.1)',
+                                            border: '1px solid rgba(29, 111, 209,0.2)',
                                             borderRadius: '8px',
                                             color: 'var(--primary)',
                                             fontSize: '11px',
@@ -9365,8 +9365,8 @@ export default function Home() {
                                             cursor: 'pointer',
                                             transition: 'all 0.2s'
                                           }}
-                                          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(236,72,153,0.15)'; }}
-                                          onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(236,72,153,0.1)'; }}
+                                          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(29, 111, 209,0.15)'; }}
+                                          onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(29, 111, 209,0.1)'; }}
                                         >
                                           View Full Planner &rarr;
                                         </button>
@@ -9544,7 +9544,7 @@ export default function Home() {
                               <div className="milestones-xp-progress-column">
                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '4px', fontWeight: 600 }}>
                                   <span style={{ color: 'var(--text-secondary)' }}>TOTAL EXPERIENCE</span>
-                                  <span style={{ color: '#ec4899' }}>{animatedXP} / 3000 XP</span>
+                                  <span style={{ color: '#1d6fd1' }}>{animatedXP} / 3000 XP</span>
                                 </div>
                                 <div className="milestones-xp-track">
                                   <div
@@ -9747,9 +9747,9 @@ export default function Home() {
                                 <svg className="timeline-winding-svg" viewBox="0 0 100 1300" preserveAspectRatio="none">
                                   <defs>
                                     <linearGradient id="cosmicTrail" x1="0%" y1="0%" x2="0%" y2="100%">
-                                      <stop offset="0%" stopColor="#ec4899" />
-                                      <stop offset="50%" stopColor="#a855f7" />
-                                      <stop offset="100%" stopColor="#6366f1" />
+                                      <stop offset="0%" stopColor="#1d6fd1" />
+                                      <stop offset="50%" stopColor="#ff7a59" />
+                                      <stop offset="100%" stopColor="#ff8f6b" />
                                     </linearGradient>
                                   </defs>
                                   {/* Winding road path outline */}
@@ -10092,7 +10092,7 @@ export default function Home() {
                               position: 'absolute',
                               top: '6px',
                               left: '6px',
-                              background: 'rgba(236,72,153,0.9)',
+                              background: 'rgba(29, 111, 209,0.9)',
                               color: 'white',
                               fontSize: '8px',
                               fontWeight: 800,
@@ -10107,7 +10107,7 @@ export default function Home() {
                             {listing.name}
                           </div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', color: 'var(--text-secondary)' }}>
-                            <span style={{ fontWeight: 700, color: '#ec4899' }}>{listing.price.split(' ')[0]} / night</span>
+                            <span style={{ fontWeight: 700, color: '#1d6fd1' }}>{listing.price.split(' ')[0]} / night</span>
                             <span>★ {listing.rating}</span>
                           </div>
                           <button
@@ -10119,7 +10119,7 @@ export default function Home() {
                             }}
                             style={{
                               padding: '6px 12px',
-                              background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                              background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                               border: 'none',
                               borderRadius: '6px',
                               color: 'white',
@@ -10144,7 +10144,7 @@ export default function Home() {
                         }}
                         style={{
                           padding: '10px 16px',
-                          background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                          background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                           border: 'none',
                           borderRadius: '8px',
                           color: 'white',
@@ -10154,7 +10154,7 @@ export default function Home() {
                           textAlign: 'center',
                           width: '100%',
                           marginTop: '8px',
-                          boxShadow: '0 4px 12px rgba(236,72,153,0.3)',
+                          boxShadow: '0 4px 12px rgba(29, 111, 209,0.3)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -10527,7 +10527,7 @@ export default function Home() {
                   maxHeight: '90vh',
                   objectFit: 'contain',
                   borderRadius: '16px',
-                  boxShadow: '0 24px 60px rgba(0, 0, 0, 0.8), 0 0 40px rgba(236, 72, 153, 0.15)'
+                  boxShadow: '0 24px 60px rgba(0, 0, 0, 0.8), 0 0 40px rgba(29, 111, 209, 0.15)'
                 }}
                 onClick={(e) => e.stopPropagation()}
               />
@@ -10764,7 +10764,7 @@ export default function Home() {
 
                           <img src={matchedListing.image} alt="" style={{ width: '48px', height: '48px', borderRadius: '6px', objectFit: 'cover' }} />
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <span style={{ fontSize: '8px', fontWeight: 800, color: '#ec4899', letterSpacing: '0.5px', textTransform: 'uppercase', display: 'block' }}>
+                            <span style={{ fontSize: '8px', fontWeight: 800, color: '#1d6fd1', letterSpacing: '0.5px', textTransform: 'uppercase', display: 'block' }}>
                               Featured Stay
                             </span>
                             <span style={{ fontSize: '10px', fontWeight: 700, color: 'white', display: 'block', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
@@ -10775,11 +10775,11 @@ export default function Home() {
                             </span>
                           </div>
                           <div style={{
-                            background: 'rgba(236,72,153,0.1)',
-                            border: '1px solid rgba(236,72,153,0.25)',
+                            background: 'rgba(29, 111, 209,0.1)',
+                            border: '1px solid rgba(29, 111, 209,0.25)',
                             borderRadius: '6px',
                             padding: '4px 8px',
-                            color: '#ec4899',
+                            color: '#1d6fd1',
                             fontSize: '9px',
                             fontWeight: 700,
                             textTransform: 'uppercase',
@@ -10910,7 +10910,7 @@ export default function Home() {
                           style={{
                             width: '100%',
                             height: '4px',
-                            accentColor: '#8b5cf6',
+                            accentColor: '#ff7a59',
                             background: 'rgba(255,255,255,0.2)',
                             borderRadius: '2px',
                             cursor: 'pointer',
@@ -11001,7 +11001,7 @@ export default function Home() {
                                 style={{
                                   width: '70px',
                                   height: '4px',
-                                  accentColor: '#8b5cf6',
+                                  accentColor: '#ff7a59',
                                   background: 'rgba(255,255,255,0.2)',
                                   borderRadius: '2px',
                                   cursor: 'pointer',
@@ -11068,19 +11068,19 @@ export default function Home() {
                             style={{
                               background: 'transparent',
                               border: 'none',
-                              color: isCaptionsEnabled ? '#8b5cf6' : 'white',
+                              color: isCaptionsEnabled ? '#ff7a59' : 'white',
                               cursor: 'pointer',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
                               padding: 0,
-                              filter: isCaptionsEnabled ? 'drop-shadow(0 0 4px #8b5cf6)' : 'none',
+                              filter: isCaptionsEnabled ? 'drop-shadow(0 0 4px #ff7a59)' : 'none',
                               transition: 'all 0.2s ease',
                             }}
                             title="Toggle Captions"
                           >
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <rect x="2" y="4" width="20" height="16" rx="2" ry="2" fill={isCaptionsEnabled ? 'rgba(139, 92, 246, 0.2)' : 'transparent'}></rect>
+                              <rect x="2" y="4" width="20" height="16" rx="2" ry="2" fill={isCaptionsEnabled ? 'rgba(255, 122, 89, 0.2)' : 'transparent'}></rect>
                               <text x="5" y="14" fill="currentColor" fontSize="7" fontWeight="bold" fontFamily="monospace">CC</text>
                             </svg>
                           </button>
@@ -11133,7 +11133,7 @@ export default function Home() {
                                         showToast(`Switched quality to ${opt}`);
                                       }}
                                       style={{
-                                        background: videoQuality === opt ? 'rgba(139, 92, 246, 0.25)' : 'transparent',
+                                        background: videoQuality === opt ? 'rgba(255, 122, 89, 0.25)' : 'transparent',
                                         border: 'none',
                                         borderRadius: '4px',
                                         color: 'white',
@@ -11229,7 +11229,7 @@ export default function Home() {
                             color: followedCreators.includes(viewerLiveStream.username) ? '#cbd5e1' : '#ffffff',
                             boxShadow: followedCreators.includes(viewerLiveStream.username)
                               ? '0 0px 0px rgba(0,0,0,0)'
-                              : '0 4px 12px rgba(236,72,153,0.3)',
+                              : '0 4px 12px rgba(29, 111, 209,0.3)',
                             border: followedCreators.includes(viewerLiveStream.username)
                               ? '1px solid rgba(255, 255, 255, 0.15)'
                               : '1px solid transparent',
@@ -11239,7 +11239,7 @@ export default function Home() {
                             scale: 1.04,
                             boxShadow: followedCreators.includes(viewerLiveStream.username)
                               ? '0 4px 12px rgba(255,255,255,0.05)'
-                              : '0 6px 16px rgba(236,72,153,0.5)',
+                              : '0 6px 16px rgba(29, 111, 209,0.5)',
                           }}
                           whileTap={{ scale: 0.96 }}
                           transition={{ type: 'spring', stiffness: 300, damping: 20 }}
@@ -11249,7 +11249,7 @@ export default function Home() {
                             style={{
                               position: 'absolute',
                               inset: 0,
-                              background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                              background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                               zIndex: 0,
                             }}
                             animate={{
@@ -11280,8 +11280,8 @@ export default function Home() {
                               borderRadius: '10px',
                               fontSize: '12px',
                               fontWeight: 700,
-                              backgroundColor: showShareDropdown ? 'rgba(139, 92, 246, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                              border: showShareDropdown ? '1px solid rgba(139, 92, 246, 0.4)' : '1px solid rgba(255, 255, 255, 0.08)',
+                              backgroundColor: showShareDropdown ? 'rgba(255, 122, 89, 0.15)' : 'rgba(255, 255, 255, 0.03)',
+                              border: showShareDropdown ? '1px solid rgba(255, 122, 89, 0.4)' : '1px solid rgba(255, 255, 255, 0.08)',
                               color: 'var(--text-primary)',
                               cursor: 'pointer',
                               display: 'flex',
@@ -11419,7 +11419,7 @@ export default function Home() {
                                                   id: `chat-share-${Date.now()}`,
                                                   user: 'System',
                                                   text: `@${viewerLiveStream.username}'s stream link shared to Feed`,
-                                                  avatarColor: '#8b5cf6',
+                                                  avatarColor: '#ff7a59',
                                                   isVerified: true
                                                 }
                                               ]);
@@ -11444,7 +11444,7 @@ export default function Home() {
                                           onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'; }}
                                           onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'; }}
                                         >
-                                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#8b5cf6' }}>
+                                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#ff7a59' }}>
                                             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
                                           </svg>
                                           Share to Feed
@@ -11495,7 +11495,7 @@ export default function Home() {
                                           justifyContent: 'center',
                                           gap: '6px',
                                           padding: '10px 14px',
-                                          background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                                          background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                                           border: 'none',
                                           borderRadius: '8px',
                                           cursor: 'pointer',
@@ -11552,7 +11552,7 @@ export default function Home() {
                                         <span style={{
                                           fontSize: '12px',
                                           fontWeight: 700,
-                                          color: '#8b5cf6',
+                                          color: '#ff7a59',
                                           fontFamily: 'var(--font-sans)',
                                         }}>
                                           Send to Messages
@@ -11601,7 +11601,7 @@ export default function Home() {
                                                 width: '100%',
                                                 transition: 'all 0.2s ease',
                                               }}
-                                              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.08)'; e.currentTarget.style.borderColor = 'rgba(139, 92, 246, 0.2)'; }}
+                                              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255, 122, 89, 0.08)'; e.currentTarget.style.borderColor = 'rgba(255, 122, 89, 0.2)'; }}
                                               onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.03)'; e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.06)'; }}
                                             >
                                               <div style={{
@@ -11649,15 +11649,15 @@ export default function Home() {
                             borderRadius: '10px',
                             fontSize: '12px',
                             fontWeight: 700,
-                            background: 'rgba(236, 72, 153, 0.1)',
-                            border: '1px solid rgba(236, 72, 153, 0.25)',
-                            color: '#ec4899',
+                            background: 'rgba(29, 111, 209, 0.1)',
+                            border: '1px solid rgba(29, 111, 209, 0.25)',
+                            color: '#1d6fd1',
                             cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'center',
                             gap: '6px',
                           }}
-                          whileHover={{ scale: 1.04, background: 'rgba(236, 72, 153, 0.15)' }}
+                          whileHover={{ scale: 1.04, background: 'rgba(29, 111, 209, 0.15)' }}
                           whileTap={{ scale: 0.96 }}
                           transition={{ type: 'spring', stiffness: 300, damping: 20 }}
                         >
@@ -11703,13 +11703,13 @@ export default function Home() {
                           }}
                           style={{
                             fontSize: '9px',
-                            background: isAutoScrollActive ? 'rgba(139, 92, 246, 0.15)' : 'rgba(255,255,255,0.08)',
-                            color: isAutoScrollActive ? '#a855f7' : 'var(--text-muted)',
+                            background: isAutoScrollActive ? 'rgba(255, 122, 89, 0.15)' : 'rgba(255,255,255,0.08)',
+                            color: isAutoScrollActive ? '#ff7a59' : 'var(--text-muted)',
                             padding: '2px 6px',
                             borderRadius: '4px',
                             fontWeight: 700,
                             cursor: 'pointer',
-                            border: isAutoScrollActive ? '1px solid rgba(139, 92, 246, 0.3)' : '1px solid transparent',
+                            border: isAutoScrollActive ? '1px solid rgba(255, 122, 89, 0.3)' : '1px solid transparent',
                             userSelect: 'none',
                             transition: 'all 0.2s ease'
                           }}
@@ -11828,7 +11828,7 @@ export default function Home() {
                       <button
                         type="submit"
                         style={{
-                          background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                          background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                           color: 'white',
                           border: 'none',
                           padding: '0 16px',
@@ -11961,7 +11961,7 @@ export default function Home() {
                     style={{
                       flex: 1,
                       padding: '10px 16px',
-                      background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                      background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                       border: 'none',
                       borderRadius: '8px',
                       color: '#ffffff',
@@ -11969,7 +11969,7 @@ export default function Home() {
                       fontWeight: 700,
                       cursor: 'pointer',
                       fontFamily: 'var(--font-sans)',
-                      boxShadow: '0 4px 12px rgba(236, 72, 153, 0.2)',
+                      boxShadow: '0 4px 12px rgba(29, 111, 209, 0.2)',
                       transition: 'all 0.2s ease',
                     }}
                     onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
@@ -12059,7 +12059,7 @@ export default function Home() {
 
                 {/* Body Details */}
                 <div style={{ padding: '20px 24px 24px' }}>
-                  <span style={{ fontSize: '10px', fontWeight: 800, color: '#ec4899', letterSpacing: '1px', textTransform: 'uppercase' }}>
+                  <span style={{ fontSize: '10px', fontWeight: 800, color: '#1d6fd1', letterSpacing: '1px', textTransform: 'uppercase' }}>
                     Verified Listing &bull; {selectedBookingListing.category}
                   </span>
                   <h3 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-primary)', margin: '4px 0 8px 0', fontFamily: 'var(--font-title)' }}>
@@ -12131,7 +12131,7 @@ export default function Home() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
                     <div>
                       <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Estimated Price</span>
-                      <div style={{ fontSize: '18px', fontWeight: 800, color: '#ec4899' }}>
+                      <div style={{ fontSize: '18px', fontWeight: 800, color: '#1d6fd1' }}>
                         {selectedBookingListing.price}
                       </div>
                     </div>
@@ -12179,14 +12179,14 @@ export default function Home() {
                       style={{
                         flex: 1.5,
                         padding: '12px',
-                        background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                        background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                         border: 'none',
                         borderRadius: '10px',
                         color: '#ffffff',
                         fontSize: '12px',
                         fontWeight: 700,
                         cursor: 'pointer',
-                        boxShadow: '0 4px 12px rgba(236, 72, 153, 0.2)',
+                        boxShadow: '0 4px 12px rgba(29, 111, 209, 0.2)',
                         transition: 'all 0.2s ease',
                       }}
                       onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
@@ -12362,7 +12362,7 @@ export default function Home() {
                   </button>
 
                   <div style={{ position: 'absolute', bottom: '16px', left: '24px' }}>
-                    <span style={{ fontSize: '10px', fontWeight: 800, color: '#ec4899', letterSpacing: '1px', textTransform: 'uppercase' }}>
+                    <span style={{ fontSize: '10px', fontWeight: 800, color: '#1d6fd1', letterSpacing: '1px', textTransform: 'uppercase' }}>
                       Destination Hub &bull; {selectedExploreDestination.category}
                     </span>
                     <h3 style={{ fontSize: '24px', fontWeight: 800, color: 'white', margin: '4px 0 0 0', fontFamily: 'var(--font-title)' }}>
@@ -12390,7 +12390,7 @@ export default function Home() {
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       cursor: 'pointer',
-                      boxShadow: '0 8px 24px rgba(236,72,153,0.35)',
+                      boxShadow: '0 8px 24px rgba(29, 111, 209,0.35)',
                       border: '1px solid rgba(255, 255, 255, 0.1)',
                       textAlign: 'left'
                     }}
@@ -12407,7 +12407,7 @@ export default function Home() {
                   {/* Section 1: Where to Stay (Ventures) */}
                   <div>
                     <h4 style={{ fontSize: '14px', fontWeight: 800, color: 'white', margin: '0 0 12px 0', fontFamily: 'var(--font-title)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: '#ec4899' }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: '#1d6fd1' }}>
                         <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
                         <polyline points="9 22 9 12 15 12 15 22"></polyline>
                       </svg>
@@ -12453,7 +12453,7 @@ export default function Home() {
                                   <span>&bull;</span>
                                   <span style={{ color: '#f59e0b' }}>★ {listing.rating}</span>
                                 </div>
-                                <span style={{ fontSize: '12px', fontWeight: 800, color: '#ec4899' }}>{listing.price}</span>
+                                <span style={{ fontSize: '12px', fontWeight: 800, color: '#1d6fd1' }}>{listing.price}</span>
                               </div>
                               <button
                                 onClick={() => {
@@ -12463,7 +12463,7 @@ export default function Home() {
                                 }}
                                 style={{
                                   padding: '8px 14px',
-                                  background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                                  background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                                   border: 'none',
                                   borderRadius: '8px',
                                   color: '#ffffff',
@@ -12484,7 +12484,7 @@ export default function Home() {
                   {/* Section 2: Vlogs / Traveler Posts from this Destination */}
                   <div>
                     <h4 style={{ fontSize: '14px', fontWeight: 800, color: 'white', margin: '0 0 12px 0', fontFamily: 'var(--font-title)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: '#8b5cf6' }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: '#ff7a59' }}>
                         <polygon points="23 7 16 12 23 17 23 7"></polygon>
                         <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
                       </svg>
@@ -12823,7 +12823,7 @@ export default function Home() {
       {showSplash && (
         <div className={`splash-container ${fadeClass}`}>
           <div className="splash-logo-wrapper" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <Logo theme={theme} width={130} showText={true} />
+            <Logo theme={theme} width={150} showText={true} animated />
             <div className="splash-progress-bar">
               <div className="splash-progress-line" />
             </div>
@@ -12840,7 +12840,7 @@ export default function Home() {
 
         {/* --- LEFT PANEL: Branding & Visual Showcase --- */}
         <div className="left-pane">
-          <Logo theme={theme} width={120} />
+          <Logo theme={theme} width={150} animated />
           <h2 className="left-brand-text">
             See everyday moments from your <span className="gradient-text">travel buddies</span>.
           </h2>
@@ -12951,7 +12951,7 @@ export default function Home() {
 
             {/* Logo Header (re-appears at top of form) */}
             <div className="logo-header">
-              <Logo theme={theme} width={90} />
+              <Logo theme={theme} width={110} animated />
             </div>
 
             {/* --- Sign In / Sign Up Forms View --- */}

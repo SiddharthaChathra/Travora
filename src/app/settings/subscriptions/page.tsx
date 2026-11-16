@@ -215,7 +215,7 @@ export default function CreatorSubscriptionsPage() {
             borderRadius: '50%',
             background: 'var(--brand-gradient)',
             padding: '2px',
-            boxShadow: '0 0 20px rgba(236,72,153,0.3)'
+            boxShadow: '0 0 20px rgba(29, 111, 209,0.3)'
           }}>
             <div style={{
               width: '100%',

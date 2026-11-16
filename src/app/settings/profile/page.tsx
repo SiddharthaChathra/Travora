@@ -96,7 +96,7 @@ export default function EditProfilePage() {
               borderRadius: '50%',
               overflow: 'hidden',
               border: '3px solid var(--primary)',
-              boxShadow: '0 0 15px rgba(236,72,153,0.3)',
+              boxShadow: '0 0 15px rgba(29, 111, 209,0.3)',
               background: 'var(--bg-gradient)'
             }}>
               <img src={avatar} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />

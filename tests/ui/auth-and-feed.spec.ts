@@ -36,6 +36,20 @@ async function signUpThroughUi(page: Page, username: string) {
 
 const loggedInMarker = (page: Page) => page.getByRole('button', { name: 'Notifications' }).first();
 
+test('brand logo and app icons are served', async ({ page, request }) => {
+  for (const path of ['/brand/logo-3d.png', '/brand/icon-512.png', '/brand/icon-192.png']) {
+    const res = await request.get(path);
+    expect(res.status(), path).toBe(200);
+    expect(res.headers()['content-type']).toContain('image/png');
+  }
+  await openApp(page);
+  const iconHref = await page.locator('link[rel~="icon"]').first().getAttribute('href');
+  expect(iconHref).toContain('/icon.png');
+  expect((await request.get(iconHref!)).status()).toBe(200);
+  // The still logo is always present (the 3D canvas replaces it only on capable GPUs).
+  await expect(page.locator('.logo-container img[alt="Travora"]').first()).toBeAttached();
+});
+
 test('login screen renders without page errors', async ({ page }) => {
   const errors = trackPageErrors(page);
   await openApp(page);

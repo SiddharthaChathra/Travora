@@ -111,7 +111,7 @@ export default function VentureListingsPage() {
             fontSize: '13px',
             padding: '12px 24px',
             borderRadius: '10px',
-            boxShadow: '0 4px 12px rgba(236,72,153,0.3)',
+            boxShadow: '0 4px 12px rgba(29, 111, 209,0.3)',
             display: 'inline-flex',
             alignItems: 'center',
             gap: '8px'

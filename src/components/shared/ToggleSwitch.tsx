@@ -23,7 +23,7 @@ export default function ToggleSwitch({ checked, onChange, disabled }: ToggleSwit
         className={`slider round ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`} 
         animate={{
           backgroundColor: checked ? 'var(--primary)' : 'var(--switch-bg, rgba(255,255,255,0.08))',
-          boxShadow: checked ? '0 0 8px rgba(236,72,153,0.3)' : 'none'
+          boxShadow: checked ? '0 0 8px rgba(29, 111, 209,0.3)' : 'none'
         }}
         transition={{ duration: 0.2 }}
         style={{

@@ -569,7 +569,7 @@ export default function InteractiveMap({
                   </svg>
                   Get Directions
                 </button>
-                <button class="instant-book-btn" data-dest="${dest.name}" style="width: 100%; padding: 6px 10px; background: var(--brand-gradient); border: none; border-radius: 6px; color: white; font-size: 10px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 4px 10px rgba(236,72,153,0.35);">
+                <button class="instant-book-btn" data-dest="${dest.name}" style="width: 100%; padding: 6px 10px; background: var(--brand-gradient); border: none; border-radius: 6px; color: white; font-size: 10px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 4px 10px rgba(29, 111, 209,0.35);">
                   ⚡ Instant Book
                 </button>
               </div>
@@ -736,7 +736,7 @@ export default function InteractiveMap({
 
         /* Destination Location Pin Styling */
         .custom-map-marker {
-          background: var(--brand-gradient, linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%));
+          background: var(--brand-gradient, linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%));
           color: white;
           font-size: 11px;
           font-weight: 800;
@@ -757,7 +757,7 @@ export default function InteractiveMap({
  
         .custom-map-marker.hovered, .custom-map-marker:hover {
           transform: translate(-50%, -100%) translateY(-8px) scale(1.1);
-          box-shadow: 0 8px 18px rgba(236, 72, 153, 0.4);
+          box-shadow: 0 8px 18px rgba(29, 111, 209, 0.4);
           z-index: 999;
         }
  
@@ -782,7 +782,7 @@ export default function InteractiveMap({
           height: 0;
           border-left: 6px solid transparent;
           border-right: 6px solid transparent;
-          border-top: 6px solid #8b5cf6;
+          border-top: 6px solid #ff7a59;
           transition: border-top-color 0.2s ease;
         }
  
@@ -794,7 +794,7 @@ export default function InteractiveMap({
         .custom-cluster-marker {
           background: rgba(9, 8, 15, 0.85);
           backdrop-filter: blur(8px);
-          border: 2.5px solid #ec4899;
+          border: 2.5px solid #1d6fd1;
           color: white;
           font-size: 12px;
           font-weight: 800;
@@ -804,13 +804,13 @@ export default function InteractiveMap({
           display: flex;
           align-items: center;
           justify-content: center;
-          box-shadow: 0 4px 12px rgba(236,72,153,0.3);
+          box-shadow: 0 4px 12px rgba(29, 111, 209,0.3);
           transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
 
         .custom-cluster-marker:hover {
           transform: scale(1.15);
-          box-shadow: 0 6px 18px rgba(236,72,153,0.5);
+          box-shadow: 0 6px 18px rgba(29, 111, 209,0.5);
         }
 
         /* Hover Preview Styling */
@@ -1163,7 +1163,7 @@ export default function InteractiveMap({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
-                boxShadow: '0 4px 12px rgba(236,72,153,0.3)'
+                boxShadow: '0 4px 12px rgba(29, 111, 209,0.3)'
               }}
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
@@ -1362,7 +1362,7 @@ export default function InteractiveMap({
                       
                       setBookingSuccess(true);
                     }}
-                    style={{ flex: 1, padding: '14px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '12px', color: 'white', fontWeight: 800, fontSize: '13px', cursor: 'pointer', boxShadow: '0 4px 15px rgba(236,72,153,0.3)' }}
+                    style={{ flex: 1, padding: '14px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '12px', color: 'white', fontWeight: 800, fontSize: '13px', cursor: 'pointer', boxShadow: '0 4px 15px rgba(29, 111, 209,0.3)' }}
                   >
                     Confirm &amp; Pay
                   </button>
@@ -1489,7 +1489,7 @@ export default function InteractiveMap({
                   alert(`Code "${activeQuest.rewardCode}" copied to clipboard! Try applying it at checkout.`);
                   setActiveQuest(null);
                 }}
-                style={{ width: '100%', padding: '12px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '8px', color: 'white', fontWeight: 800, fontSize: '11px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(236,72,153,0.3)' }}
+                style={{ width: '100%', padding: '12px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '8px', color: 'white', fontWeight: 800, fontSize: '11px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(29, 111, 209,0.3)' }}
               >
                 Copy Coupon &amp; Use Checkout
               </button>

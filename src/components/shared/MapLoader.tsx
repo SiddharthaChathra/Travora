@@ -23,7 +23,7 @@ export default function MapLoader() {
       <div style={{ position: 'absolute', inset: 0, backgroundImage: 'radial-gradient(rgba(255,255,255,0.03) 1px, transparent 1px)', backgroundSize: '24px 24px', opacity: 0.8 }} />
       
       {/* Shimmer pulse animation */}
-      <div className="skeleton-loader-shimmer" style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(236,72,153,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', zIndex: 2 }}>
+      <div className="skeleton-loader-shimmer" style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(29, 111, 209,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', zIndex: 2 }}>
         <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'var(--brand-gradient)', opacity: 0.8, animation: 'ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite' }} />
       </div>
 

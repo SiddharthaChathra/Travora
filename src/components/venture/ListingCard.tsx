@@ -126,11 +126,11 @@ export default function ListingCard({ listing, onToggleStatus, style }: ListingC
                 <Link 
                   href={`/venture/listings/${listing.id}`}
                   style={{
-                    background: 'rgba(236, 72, 153, 0.1)',
-                    border: '1px solid rgba(236, 72, 153, 0.25)',
+                    background: 'rgba(29, 111, 209, 0.1)',
+                    border: '1px solid rgba(29, 111, 209, 0.25)',
                     padding: '6px 12px',
                     borderRadius: '8px',
-                    color: '#ec4899',
+                    color: '#1d6fd1',
                     fontSize: '12px',
                     fontWeight: 600,
                     textDecoration: 'none',

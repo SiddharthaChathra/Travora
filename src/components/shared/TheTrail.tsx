@@ -125,10 +125,10 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
   // Category Accent Colors
   const getCategoryColor = (cat: string) => {
     switch (cat) {
-      case 'Tropical': return '#ec4899'; 
+      case 'Tropical': return '#1d6fd1'; 
       case 'Winter': return '#3b82f6'; 
       case 'Beaches': return '#14b8a6'; 
-      case 'Mountains': return '#8b5cf6'; 
+      case 'Mountains': return '#ff7a59'; 
       case 'Historical': return '#f59e0b'; 
       default: return '#10b981';
     }
@@ -323,7 +323,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
       rotSpeed: number;
     }> = [];
 
-    const colors = [accentColor, '#ffffff', '#8b5cf6', '#ec4899', '#f59e0b', '#3b82f6'];
+    const colors = [accentColor, '#ffffff', '#ff7a59', '#1d6fd1', '#f59e0b', '#3b82f6'];
 
     for (let i = 0; i < 90; i++) {
       particles.push({
@@ -575,7 +575,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
           width: '500px',
           height: '500px',
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(236,72,153,0.06) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, rgba(29, 111, 209,0.06) 0%, transparent 70%)',
           filter: 'blur(80px)',
           pointerEvents: 'none',
           zIndex: 1
@@ -589,7 +589,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
           width: '600px',
           height: '600px',
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(139,92,246,0.05) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, rgba(255, 122, 89,0.05) 0%, transparent 70%)',
           filter: 'blur(90px)',
           pointerEvents: 'none',
           zIndex: 1
@@ -647,9 +647,9 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
-              background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+              background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
               border: 'none',
-              boxShadow: '0 4px 15px rgba(236,72,153,0.3)',
+              boxShadow: '0 4px 15px rgba(29, 111, 209,0.3)',
               cursor: 'pointer'
             }}
           >
@@ -780,13 +780,13 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
             
             <defs>
               <linearGradient id="gradient-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#ec4899" />
-                <stop offset="100%" stopColor="#8b5cf6" />
+                <stop offset="0%" stopColor="#1d6fd1" />
+                <stop offset="100%" stopColor="#ff7a59" />
               </linearGradient>
               <linearGradient id="trail-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#ec4899" />
+                <stop offset="0%" stopColor="#1d6fd1" />
                 <stop offset="35%" stopColor="#14b8a6" />
-                <stop offset="50%" stopColor="#8b5cf6" />
+                <stop offset="50%" stopColor="#ff7a59" />
                 {/* Desaturated Planned/Future path line */}
                 <stop offset="55%" stopColor="rgba(100, 116, 139, 0.4)" />
                 <stop offset="100%" stopColor="rgba(148, 163, 184, 0.08)" />
@@ -841,8 +841,8 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
               width: '36px',
               height: '36px',
               borderRadius: '50%',
-              background: 'rgba(236,72,153,0.18)',
-              border: '1.5px solid rgba(236,72,153,0.5)',
+              background: 'rgba(29, 111, 209,0.18)',
+              border: '1.5px solid rgba(29, 111, 209,0.5)',
               animation: 'ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite',
               zIndex: -1
             }}
@@ -865,7 +865,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
               height: '10px',
               borderRadius: '50%',
               background: 'var(--brand-gradient)',
-              boxShadow: '0 0 12px rgba(236,72,153,1)'
+              boxShadow: '0 0 12px rgba(29, 111, 209,1)'
             }}
           />
         </div>
@@ -974,7 +974,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                         width: '24px',
                         height: '24px',
                         borderRadius: '50%',
-                        background: 'linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%)',
+                        background: 'linear-gradient(135deg, #ff7a59 0%, #1d6fd1 100%)',
                         border: '2px solid #080a0f',
                         color: 'white',
                         display: 'flex',
@@ -1034,7 +1034,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                         borderRadius: '50%',
                         border: '3px solid var(--primary)',
                         animation: 'spin 1s infinite linear',
-                        background: 'rgba(236,72,153,0.18)'
+                        background: 'rgba(29, 111, 209,0.18)'
                       }}
                     />
                   )}
@@ -1236,9 +1236,9 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                           borderRadius: '12px', 
                           fontSize: '13px', 
                           fontWeight: 700,
-                          background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                          background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                           border: 'none',
-                          boxShadow: '0 4px 15px rgba(236,72,153,0.25)',
+                          boxShadow: '0 4px 15px rgba(29, 111, 209,0.25)',
                           cursor: 'pointer'
                         }}
                       >

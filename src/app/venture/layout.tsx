@@ -127,7 +127,7 @@ export default function VentureLayout({ children }: { children: React.ReactNode 
                   fontWeight: 700,
                   padding: '8px 16px',
                   borderRadius: '8px',
-                  boxShadow: '0 4px 10px rgba(236,72,153,0.2)',
+                  boxShadow: '0 4px 10px rgba(29, 111, 209,0.2)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px'

@@ -220,21 +220,21 @@ export default function PublicListingDetailPage() {
           style={{
             fontSize: '12px',
             fontWeight: 700,
-            color: '#ec4899',
+            color: '#1d6fd1',
             textDecoration: 'none',
-            border: '1px solid rgba(236, 72, 153, 0.25)',
+            border: '1px solid rgba(29, 111, 209, 0.25)',
             padding: '8px 16px',
             borderRadius: '20px',
-            background: 'rgba(236, 72, 153, 0.05)',
+            background: 'rgba(29, 111, 209, 0.05)',
             transition: 'all 0.2s'
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.background = 'rgba(236, 72, 153, 0.1)';
-            e.currentTarget.style.borderColor = 'rgba(236, 72, 153, 0.4)';
+            e.currentTarget.style.background = 'rgba(29, 111, 209, 0.1)';
+            e.currentTarget.style.borderColor = 'rgba(29, 111, 209, 0.4)';
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'rgba(236, 72, 153, 0.05)';
-            e.currentTarget.style.borderColor = 'rgba(236, 72, 153, 0.25)';
+            e.currentTarget.style.background = 'rgba(29, 111, 209, 0.05)';
+            e.currentTarget.style.borderColor = 'rgba(29, 111, 209, 0.25)';
           }}
         >
           Back to Feed
@@ -319,11 +319,11 @@ export default function PublicListingDetailPage() {
                 backgroundImage: `url(${img})`,
                 backgroundSize: 'cover',
                 backgroundPosition: 'center',
-                border: activeImageIdx === idx ? '2px solid #ec4899' : '2px solid rgba(255, 255, 255, 0.3)',
+                border: activeImageIdx === idx ? '2px solid #1d6fd1' : '2px solid rgba(255, 255, 255, 0.3)',
                 cursor: 'pointer',
                 transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
                 transform: activeImageIdx === idx ? 'scale(1.15)' : 'scale(1)',
-                boxShadow: activeImageIdx === idx ? '0 0 12px rgba(236, 72, 153, 0.5)' : 'none',
+                boxShadow: activeImageIdx === idx ? '0 0 12px rgba(29, 111, 209, 0.5)' : 'none',
               }}
               title={`View slide ${idx + 1}`}
             />
@@ -343,8 +343,8 @@ export default function PublicListingDetailPage() {
         }}>
           <div>
             <span style={{ 
-              background: 'rgba(236, 72, 153, 0.15)', 
-              color: '#f472b6', 
+              background: 'rgba(29, 111, 209, 0.15)', 
+              color: '#5aa2ff', 
               fontSize: '11px', 
               fontWeight: 800, 
               padding: '4px 12px', 
@@ -385,7 +385,7 @@ export default function PublicListingDetailPage() {
             textAlign: 'right'
           }}>
             <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', textTransform: 'uppercase', fontWeight: 700 }}>Starting From</span>
-            <span style={{ fontSize: '28px', fontWeight: 900, color: '#ec4899', fontFamily: 'var(--font-title)' }}>
+            <span style={{ fontSize: '28px', fontWeight: 900, color: '#1d6fd1', fontFamily: 'var(--font-title)' }}>
               ${listing.priceMin}
             </span>
             <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}> / night</span>
@@ -456,7 +456,7 @@ export default function PublicListingDetailPage() {
           }}>
             <h4 style={{ fontSize: '16px', fontWeight: 800, marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>Reserve Listing</span>
-              <span style={{ fontSize: '11px', color: '#a78bfa', background: 'rgba(139,92,246,0.1)', padding: '2px 8px', borderRadius: '12px' }}>
+              <span style={{ fontSize: '11px', color: '#a78bfa', background: 'rgba(255, 122, 89,0.1)', padding: '2px 8px', borderRadius: '12px' }}>
                 Instant Booking
               </span>
             </h4>
@@ -536,7 +536,7 @@ export default function PublicListingDetailPage() {
                 fontSize: '13px'
               }}>
                 <span style={{ color: 'var(--text-secondary)' }}>Price Est. ({guests} guests)</span>
-                <span style={{ fontWeight: 700, color: '#ec4899' }}>${listing.priceMin} - ${listing.priceMax} / night</span>
+                <span style={{ fontWeight: 700, color: '#1d6fd1' }}>${listing.priceMin} - ${listing.priceMax} / night</span>
               </div>
 
               <button
@@ -544,7 +544,7 @@ export default function PublicListingDetailPage() {
                 style={{
                   width: '100%',
                   padding: '12px',
-                  background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                  background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                   border: 'none',
                   borderRadius: '10px',
                   color: 'white',
@@ -552,7 +552,7 @@ export default function PublicListingDetailPage() {
                   fontSize: '13px',
                   cursor: 'pointer',
                   marginTop: '8px',
-                  boxShadow: '0 4px 12px rgba(236,72,153,0.3)',
+                  boxShadow: '0 4px 12px rgba(29, 111, 209,0.3)',
                   transition: 'transform 0.2s'
                 }}
                 onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-1px)'}
@@ -644,7 +644,7 @@ export default function PublicListingDetailPage() {
                   style={{
                     flex: 1.5,
                     padding: '10px 16px',
-                    background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                    background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                     border: 'none',
                     borderRadius: '10px',
                     color: 'white',

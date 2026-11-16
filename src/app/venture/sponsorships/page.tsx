@@ -199,7 +199,7 @@ export default function VentureSponsorshipsPage() {
             fontSize: '13px',
             padding: '12px 24px',
             borderRadius: '10px',
-            boxShadow: '0 4px 12px rgba(236,72,153,0.3)',
+            boxShadow: '0 4px 12px rgba(29, 111, 209,0.3)',
             display: 'inline-flex',
             alignItems: 'center',
             gap: '8px'
@@ -272,7 +272,7 @@ export default function VentureSponsorshipsPage() {
                   borderRadius: '30px',
                   fontWeight: 700,
                   fontSize: '13px',
-                  boxShadow: '0 4px 15px rgba(236,72,153,0.3)',
+                  boxShadow: '0 4px 15px rgba(29, 111, 209,0.3)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px'
@@ -362,7 +362,7 @@ export default function VentureSponsorshipsPage() {
                 <div style={{ display: 'flex', gap: '10px' }}>
                   <button 
                     onClick={() => handleAcceptApp(app.id, app.traveler.name)}
-                    style={{ background: 'var(--brand-gradient)', color: 'white', border: 'none', borderRadius: '8px', padding: '8px 20px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 10px rgba(236,72,153,0.2)' }}
+                    style={{ background: 'var(--brand-gradient)', color: 'white', border: 'none', borderRadius: '8px', padding: '8px 20px', fontSize: '12px', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 10px rgba(29, 111, 209,0.2)' }}
                   >
                     Accept Application
                   </button>
@@ -426,7 +426,7 @@ export default function VentureSponsorshipsPage() {
                       <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
                         <td style={{ padding: '12px 8px', fontWeight: 700 }}>{p.creator}</td>
                         <td style={{ padding: '12px 8px' }}>
-                          <span style={{ background: 'rgba(236,72,153,0.1)', border: '1px solid rgba(236,72,153,0.2)', color: '#ec4899', fontSize: '10px', padding: '3px 8px', borderRadius: '4px', fontWeight: 800, letterSpacing: '1px' }}>
+                          <span style={{ background: 'rgba(29, 111, 209,0.1)', border: '1px solid rgba(29, 111, 209,0.2)', color: '#1d6fd1', fontSize: '10px', padding: '3px 8px', borderRadius: '4px', fontWeight: 800, letterSpacing: '1px' }}>
                             {p.code}
                           </span>
                         </td>

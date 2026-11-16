@@ -74,7 +74,7 @@ export default function AccountTypeToolsPage() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '16px',
-                background: user?.id === account.userId ? 'rgba(236, 72, 153, 0.08)' : 'var(--card-bg)',
+                background: user?.id === account.userId ? 'rgba(29, 111, 209, 0.08)' : 'var(--card-bg)',
                 border: `1px solid ${user?.id === account.userId ? 'var(--primary)' : 'var(--card-border)'}`,
                 borderRadius: '12px',
                 opacity: account.sessionExpired ? 0.6 : 1,

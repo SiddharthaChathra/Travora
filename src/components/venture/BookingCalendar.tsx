@@ -245,7 +245,7 @@ export default function BookingCalendar({ bookings, onSelectDate, style }: Booki
                     minHeight: '90px',
                     borderRadius: '8px',
                     border: isToday ? '1.5px solid var(--primary)' : '1px solid var(--glass-border-subtle, rgba(255,255,255,0.03))',
-                    boxShadow: isToday ? '0 0 10px rgba(236,72,153,0.15)' : 'none',
+                    boxShadow: isToday ? '0 0 10px rgba(29, 111, 209,0.15)' : 'none',
                     background: isWeekend 
                       ? 'var(--glass-bg-flat, rgba(255,255,255,0.02))' 
                       : (cell.isCurrentMonth ? 'var(--glass-bg-extra-subtle, rgba(255,255,255,0.008))' : 'var(--glass-bg-micro, rgba(255,255,255,0.002))'),

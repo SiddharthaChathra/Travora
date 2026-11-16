@@ -312,7 +312,7 @@ export default function VentureBookingsPage() {
                     <button 
                       onClick={() => alert(`Simulating Add Booking wizard for date: ${selectedDate}`)}
                       className="btn-shimmer-sweep"
-                      style={{ width: '100%', padding: '12px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '10px', color: 'white', fontWeight: 700, cursor: 'pointer', fontSize: '13px', boxShadow: '0 4px 10px rgba(236,72,153,0.2)' }}
+                      style={{ width: '100%', padding: '12px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '10px', color: 'white', fontWeight: 700, cursor: 'pointer', fontSize: '13px', boxShadow: '0 4px 10px rgba(29, 111, 209,0.2)' }}
                     >
                       Add Booking
                     </button>

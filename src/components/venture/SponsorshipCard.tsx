@@ -114,8 +114,8 @@ export default function SponsorshipCard({
             <defs>
               <linearGradient id="progressGrad" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor="#f59e0b" />
-                <stop offset="50%" stopColor="#ec4899" />
-                <stop offset="100%" stopColor="#8b5cf6" />
+                <stop offset="50%" stopColor="#1d6fd1" />
+                <stop offset="100%" stopColor="#ff7a59" />
               </linearGradient>
             </defs>
           </svg>
@@ -185,8 +185,8 @@ export default function SponsorshipCard({
               <span 
                 key={idx} 
                 style={{ 
-                  background: 'rgba(236,72,153,0.06)', 
-                  border: '1px solid rgba(236,72,153,0.12)', 
+                  background: 'rgba(29, 111, 209,0.06)', 
+                  border: '1px solid rgba(29, 111, 209,0.12)', 
                   borderRadius: '12px', 
                   padding: '3px 8px', 
                   fontSize: '9px', 
@@ -228,7 +228,7 @@ export default function SponsorshipCard({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)', padding: '2px 8px', borderRadius: '20px', fontSize: '9px', fontWeight: 600, color: '#f59e0b' }}>
                     🏅 First Flight
                   </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(236,72,153,0.1)', border: '1px solid rgba(236,72,153,0.2)', padding: '2px 8px', borderRadius: '20px', fontSize: '9px', fontWeight: 600, color: '#ec4899' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'rgba(29, 111, 209,0.1)', border: '1px solid rgba(29, 111, 209,0.2)', padding: '2px 8px', borderRadius: '20px', fontSize: '9px', fontWeight: 600, color: '#1d6fd1' }}>
                     🌍 Culture Seeker
                   </span>
                 </>

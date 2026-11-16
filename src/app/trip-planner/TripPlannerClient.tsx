@@ -1366,9 +1366,9 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                                         style={{
                                           padding: '8px 0',
                                           borderRadius: '8px',
-                                          background: isStart || isEnd ? 'var(--brand-gradient)' : isBetween ? 'rgba(236,72,153,0.15)' : 'transparent',
+                                          background: isStart || isEnd ? 'var(--brand-gradient)' : isBetween ? 'rgba(29, 111, 209,0.15)' : 'transparent',
                                           border: isStart || isEnd ? 'none' : '1px solid transparent',
-                                          color: isStart || isEnd ? 'white' : isBetween ? '#ec4899' : 'var(--text-secondary)',
+                                          color: isStart || isEnd ? 'white' : isBetween ? '#1d6fd1' : 'var(--text-secondary)',
                                           fontSize: '11px',
                                           fontWeight: isStart || isEnd || isBetween ? 800 : 500,
                                           cursor: 'pointer',
@@ -1412,7 +1412,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                                 </span>
                               </div>
                               {startCustomDate && endCustomDate && (
-                                <div style={{ background: 'rgba(236,72,153,0.15)', color: '#ec4899', padding: '4px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 800 }}>
+                                <div style={{ background: 'rgba(29, 111, 209,0.15)', color: '#1d6fd1', padding: '4px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 800 }}>
                                   {Math.round((endCustomDate.getTime() - startCustomDate.getTime()) / (1000 * 60 * 60 * 24))} Nights
                                 </div>
                               )}
@@ -1546,7 +1546,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                                     background: 'var(--brand-gradient)',
                                     borderRadius: '20px',
                                     zIndex: -1,
-                                    boxShadow: '0 4px 10px rgba(236,72,153,0.2)'
+                                    boxShadow: '0 4px 10px rgba(29, 111, 209,0.2)'
                                   }}
                                 />
                               )}
@@ -1674,7 +1674,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                                         <span style={{ fontSize: '9px', color: 'var(--text-muted)', display: 'block' }}>{opt.name}</span>
                                       </div>
                                     </div>
-                                    <span style={{ fontSize: '14px', fontWeight: 800, color: '#ec4899' }}>{opt.symbol}</span>
+                                    <span style={{ fontSize: '14px', fontWeight: 800, color: '#1d6fd1' }}>{opt.symbol}</span>
                                   </div>
                                 );
                               })}
@@ -1690,7 +1690,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                     <button 
                       onClick={() => activeDestination ? setCurrentStep(2) : alert('Please enter or select a destination first')}
                       className="btn-shimmer-sweep"
-                      style={{ padding: '14px 28px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '12px', color: 'white', fontWeight: 700, fontSize: '13px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(236,72,153,0.3)' }}
+                      style={{ padding: '14px 28px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '12px', color: 'white', fontWeight: 700, fontSize: '13px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(29, 111, 209,0.3)' }}
                     >
                       Next Step: Document Checks &rarr;
                     </button>
@@ -1878,7 +1878,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                               fontSize: '11px', 
                               fontWeight: 800, 
                               textDecoration: 'none',
-                              boxShadow: '0 4px 10px rgba(236,72,153,0.15)'
+                              boxShadow: '0 4px 10px rgba(29, 111, 209,0.15)'
                             }}
                           >
                             Apply Official Portal &rarr;
@@ -1965,7 +1965,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                             <input 
                               type="checkbox" 
                               defaultChecked={dIdx === 0} 
-                              style={{ width: '16px', height: '16px', accentColor: '#ec4899', cursor: 'pointer' }}
+                              style={{ width: '16px', height: '16px', accentColor: '#1d6fd1', cursor: 'pointer' }}
                             />
                             <span>{doc}</span>
                           </label>
@@ -2238,8 +2238,8 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                   <svg style={{ height: 0, width: 0, position: 'absolute' }}>
                     <defs>
                       <linearGradient id="primary-glow-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#ec4899" />
-                        <stop offset="100%" stopColor="#8b5cf6" />
+                        <stop offset="0%" stopColor="#1d6fd1" />
+                        <stop offset="100%" stopColor="#ff7a59" />
                       </linearGradient>
                     </defs>
                   </svg>
@@ -2326,7 +2326,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                               key={flight.id}
                               style={{
                                 padding: '24px 20px',
-                                background: isSelected ? 'rgba(236,72,153,0.04)' : 'rgba(255,255,255,0.01)',
+                                background: isSelected ? 'rgba(29, 111, 209,0.04)' : 'rgba(255,255,255,0.01)',
                                 border: isSelected ? '1.5px solid var(--primary)' : '1px solid rgba(255,255,255,0.05)',
                                 borderRadius: '18px',
                                 display: 'flex',
@@ -2335,7 +2335,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                                 gap: '24px',
                                 transition: 'all 0.3s ease',
                                 cursor: 'pointer',
-                                boxShadow: isSelected ? '0 10px 30px rgba(236,72,153,0.05)' : 'none'
+                                boxShadow: isSelected ? '0 10px 30px rgba(29, 111, 209,0.05)' : 'none'
                               }}
                               onClick={() => {
                                 if (isSelected) {
@@ -2362,7 +2362,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                                   alignItems: 'center', 
                                   justifyContent: 'center',
                                   color: isSelected ? 'white' : 'var(--primary)',
-                                  boxShadow: isSelected ? '0 4px 12px rgba(236,72,153,0.2)' : 'none',
+                                  boxShadow: isSelected ? '0 4px 12px rgba(29, 111, 209,0.2)' : 'none',
                                   transition: 'all 0.3s ease',
                                   flexShrink: 0
                                 }}>
@@ -2621,7 +2621,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                             fontSize: '12px', 
                             fontWeight: 800, 
                             cursor: 'pointer',
-                            boxShadow: '0 4px 12px rgba(236,72,153,0.2)',
+                            boxShadow: '0 4px 12px rgba(29, 111, 209,0.2)',
                             whiteSpace: 'nowrap'
                           }}
                         >
@@ -2632,8 +2632,8 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
 
                     {selectedOutboundFlight && !isFlightBooked && isRedirecting && (
                       <div style={{ 
-                        background: 'rgba(236,72,153,0.02)', 
-                        border: '1px solid rgba(236,72,153,0.2)', 
+                        background: 'rgba(29, 111, 209,0.02)', 
+                        border: '1px solid rgba(29, 111, 209,0.2)', 
                         borderRadius: '18px', 
                         padding: '24px',
                         display: 'flex',
@@ -2819,7 +2819,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                               <div style={{ flex: 1, padding: '16px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                                 <div>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                                    <span style={{ fontSize: '10px', background: 'rgba(236,72,153,0.15)', color: '#ec4899', padding: '3px 8px', borderRadius: '4px', fontWeight: 800 }}>
+                                    <span style={{ fontSize: '10px', background: 'rgba(29, 111, 209,0.15)', color: '#1d6fd1', padding: '3px 8px', borderRadius: '4px', fontWeight: 800 }}>
                                       VENTURE PARTNER
                                     </span>
                                     <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{stay.category}</span>
@@ -3170,8 +3170,8 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                               }}
                               onMouseEnter={(e) => {
                                 e.currentTarget.style.transform = 'translateY(-2px)';
-                                e.currentTarget.style.borderColor = 'rgba(236,72,153,0.3)';
-                                e.currentTarget.style.boxShadow = '0 8px 30px rgba(236,72,153,0.08)';
+                                e.currentTarget.style.borderColor = 'rgba(29, 111, 209,0.3)';
+                                e.currentTarget.style.boxShadow = '0 8px 30px rgba(29, 111, 209,0.08)';
                               }}
                               onMouseLeave={(e) => {
                                 e.currentTarget.style.transform = 'translateY(0)';
@@ -3211,7 +3211,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                                   cursor: 'pointer',
                                   alignSelf: 'center',
                                   whiteSpace: 'nowrap',
-                                  boxShadow: '0 4px 12px rgba(236,72,153,0.2)',
+                                  boxShadow: '0 4px 12px rgba(29, 111, 209,0.2)',
                                   transition: 'all 0.2s'
                                 }}
                                 onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.05)'; }}
@@ -3537,8 +3537,8 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                             />
                             <defs>
                               <linearGradient id="gauge-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                        <stop offset="0%" stopColor="#ec4899" />
-                                        <stop offset="100%" stopColor="#8b5cf6" />
+                                        <stop offset="0%" stopColor="#1d6fd1" />
+                                        <stop offset="100%" stopColor="#ff7a59" />
                               </linearGradient>
                             </defs>
                           </svg>
@@ -3615,7 +3615,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                           fontSize: '12px', 
                           fontWeight: 800, 
                           cursor: 'pointer',
-                          boxShadow: '0 4px 12px rgba(236,72,153,0.2)',
+                          boxShadow: '0 4px 12px rgba(29, 111, 209,0.2)',
                           transition: 'all 0.2s',
                           whiteSpace: 'nowrap'
                         }}

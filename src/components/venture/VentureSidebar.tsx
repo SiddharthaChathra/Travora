@@ -170,7 +170,7 @@ export default function VentureSidebar() {
                   style={{
                     position: 'absolute',
                     inset: 0,
-                    backgroundColor: 'rgba(236, 72, 153, 0.08)',
+                    backgroundColor: 'rgba(29, 111, 209, 0.08)',
                     borderRadius: '8px',
                     zIndex: -1
                   }}

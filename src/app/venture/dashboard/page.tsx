@@ -62,7 +62,7 @@ export default function VentureDashboardPage() {
       title: 'Sponsorship Inquiry from vlog_nomad',
       desc: 'Wants to feature Deluxe Suite in upcoming video series.',
       time: '3 hours ago',
-      color: '#ec4899',
+      color: '#1d6fd1',
       icon: (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
           <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -136,7 +136,7 @@ export default function VentureDashboardPage() {
             subtitle="Simulated gross billing in USD"
             data={chartDataRevenue}
             labels={months}
-            color="#ec4899"
+            color="#1d6fd1"
           />
         </div>
 
@@ -157,7 +157,7 @@ export default function VentureDashboardPage() {
                   fontWeight: 700,
                   fontSize: '13px',
                   textAlign: 'center',
-                  boxShadow: '0 4px 10px rgba(236,72,153,0.2)'
+                  boxShadow: '0 4px 10px rgba(29, 111, 209,0.2)'
                 }}
                 className="btn-shimmer-sweep"
               >
