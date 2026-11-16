@@ -171,8 +171,10 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
 
   const DEPTH = 0.62;
   const FRONT = DEPTH / 2 + 0.1;
-  const LENS = new THREE.Vector2(-0.12, -0.12);
-  const LR = 1.08;
+  // Lens sized and placed so the whole metal ring (which stands proud of the body and is
+  // enlarged by perspective) stays inside the body outline: one clean silhouette.
+  const LENS = new THREE.Vector2(-0.1, -0.02);
+  const LR = 0.96;
   const extrude = (shape: THREE.Shape, depth: number) => {
     const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.1, bevelSegments: 8, curveSegments: 48 });
     g.translate(0, 0, -depth / 2);
@@ -376,7 +378,7 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
   // River ribbon: winds from the valley to the bottom of the lens and fades under the rim
   // (it used to spill over the camera body, which read as a second shape).
   const riverCurve = new THREE.CatmullRomCurve3(
-    [[0.04, -0.3], [-0.1, -0.56], [0.06, -0.8], [-0.04, -1.05]].map(([x, y]) => new THREE.Vector3(x + LENS.x, y + LENS.y, 0)),
+    [[0.04, -0.26], [-0.09, -0.5], [0.05, -0.72], [-0.03, -0.93]].map(([x, y]) => new THREE.Vector3(x + LENS.x, y + LENS.y, 0)),
   );
   const RN = 80;
   const rPos: number[] = [];
