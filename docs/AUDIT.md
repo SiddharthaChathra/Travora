@@ -1,0 +1,87 @@
+# Travora — Audit
+
+_Phase 2 input. Audited on 2026-11-16 from the code, `tsc` (passes), and ESLint (**220 errors, 211 warnings**). The live database couldn't be inspected because the Supabase host doesn't resolve (see PRODUCT_UNDERSTANDING §3)._
+
+**Severity:** **Critical** means account takeover or a full data breach is possible now · **High** means a serious security or data-integrity problem, or a core flow is broken · **Medium** means a noticeable bug, a UX defect or tech debt that blocks features · **Low** means polish or hygiene.
+
+Each item has an ID so fixes and tests can reference it.
+
+## A. Security
+
+| ID | Sev | Finding | Location |
+|---|---|---|---|
+| SEC-01 | **Critical** | **The JWT signing secret falls back to a hardcoded string**, `travora_super_secret_jwt_key_12345`, and `.env.local` has no `JWT_SECRET`, so the fallback is in use. Anyone who reads this repo can forge a token for any user ID. The fallback is copied into 7 files. | `lib/session.ts`, `api/auth/me`, `api/posts`, `api/messages`, `api/notifications`, `api/user/*` |
+| SEC-02 | **Critical** | **The password-reset OTP is returned in the API response** (`otp`) and logged to the server console. Anyone can reset anyone's password knowing only their email. | `api/auth/forgot-password` |
+| SEC-03 | **Critical** | **The server uses the public anon key for every query.** For the backend to work, the anon role must be allowed to read and write `users` (including `password_hash`), `password_resets`, `device_sessions` and `messages`. That key ships to every browser (`NEXT_PUBLIC_`), so anyone can query those tables directly through the Supabase REST API. The `device_sessions` RLS policy is literally `USING (true) WITH CHECK (true)` for all roles. _I couldn't verify the live policies because the project is unreachable._ | `lib/supabase.ts`, `supabase/migrations/002_device_sessions.sql` |
+| SEC-04 | **Critical** | **Account switching lets an attacker take over another account.** `switch-account` accepts any valid token plus a body `deviceId` and `targetUserId`. If a session exists for that pair, it mints tokens for the target user. It doesn't check that the caller owns the device or holds that account's refresh token. A device ID leaked through logs, XSS or a shared machine becomes a takeover key. | `api/auth/switch-account` |
+| SEC-05 | High | **IDOR on device sessions.** `saved-accounts`, `logout-all` and `remove-account` trust a client-supplied `deviceId`. Any logged-in user can list the accounts (emails and profiles) saved on another device, or log that device out. | `api/auth/saved-accounts`, `logout-all`, `remove-account` |
+| SEC-06 | High | **PostgREST filter injection.** User input is interpolated into `.or(...)` filter strings. Commas, dots or parentheses in `identifier` or `username` change the query logic. | `api/auth/login`, `api/auth/signup` |
+| SEC-07 | High | **The reset OTP is weak and can be brute-forced.** It's 6 digits from `Math.random`, there's no attempt limit, there's no rate limit, it's valid for 1 hour, and it's stored in plaintext. | `api/auth/forgot-password`, `reset-password` |
+| SEC-08 | High | **Upload has no authentication, type checks or size limit.** It writes to `public/` on local disk. Anyone can upload HTML or SVG files containing script (stored XSS) or fill the disk. It doesn't strip EXIF, so GPS locations leak. Local-disk writes also don't work on serverless hosts. | `api/upload` |
+| SEC-09 | High | **No rate limiting or bot protection anywhere**, including on login, signup, forgot-password and messages. | all routes |
+| SEC-10 | High | **Tokens are stored in localStorage.** The access token (7-day lifetime) and the 30-day refresh token are both in localStorage, so any XSS can steal them. Access tokens should be short-lived (about 15 minutes), and refresh tokens should live only in httpOnly cookies. | `context/AuthContext.tsx`, `lib/session.ts` |
+| SEC-11 | High | **Refresh tokens rotate but reuse isn't detected.** A stolen refresh token keeps working until the real user refreshes. Refreshing takes `userId` from the request body instead of binding the token to the session. | `api/auth/refresh` |
+| SEC-12 | High | **No privacy model.** There's no `is_private` column. The feed, stories, profiles and messages ignore privacy, blocks and follow state. The feed returns every post from every user. | `api/feed`, `api/stories`, schema |
+| SEC-13 | Medium | **Raw database error messages are returned to clients** (`error.message`), which leaks schema details. | most routes |
+| SEC-14 | Medium | **No security headers.** There's no CSP, HSTS, X-Frame-Options, Referrer-Policy or Permissions-Policy. | `next.config.ts` |
+| SEC-15 | Medium | **CSRF.** Cookie-authenticated mutation routes (`/api/posts`, `/api/messages`, `/api/user/update`) rely on SameSite=Strict alone. There's no origin check. | — |
+| SEC-16 | Medium | **Weak password policy.** The minimum is 6 characters, with no breached-password or strength check. bcrypt uses cost 10; it should be at least 12, or argon2id. | `lib/validations.ts` |
+| SEC-17 | Medium | **No audit log, login alerts, 2FA or session list.** | — |
+| SEC-18 | Medium | **User-uploaded photos are committed to git** (5 files in `public/uploads/`) and may contain EXIF GPS data. A Supabase publishable key is also hardcoded in the committed `test-table.js`. | repo |
+| SEC-19 | Medium | **`feed?limit=` has no upper bound**, which lets a request dump the whole table and cost the database. | `api/feed` |
+| SEC-20 | Low | **Signup messaging enables user enumeration.** The signup error confirms whether an email or username already exists. | `api/auth/signup` |
+
+## B. Broken flows and bugs
+
+| ID | Sev | Finding | Location |
+|---|---|---|---|
+| BUG-01 | High | **Like, save, comment and follow call routes that don't exist** (`/api/posts/[id]/like`, `/save`, `/comments`, `/api/follows/[username]`). The UI updates optimistically and the change is silently lost. | `page.tsx` ~1934, 2792, 2820, 2843 |
+| BUG-02 | High | **Stories never render.** The client checks `Array.isArray(data)`, but the API returns `{success, stories}`. | `page.tsx` ~1527 |
+| BUG-03 | High | **Notifications never render.** The client reads `data.data` with uppercase `LIKE` and `actor.username` fields, but the API returns `{notifications}` with different fields. Nothing creates notifications either. | `page.tsx` ~1568 |
+| BUG-04 | High | **Feed images break.** The client calls `post.images.startsWith()` on an array, the error is caught, and the image list ends up nested inside another array. | `page.tsx` ~1735 |
+| BUG-05 | High | **The DM history never loads.** The client expects an array but the API returns `{messages}`. The client also sends `senderId`, which the API ignores. | `page.tsx` ~1797 |
+| BUG-06 | High | **The forgot-password flow calls `/api/auth/verify-otp`, which doesn't exist.** Error messages mention "backend server on port 5000", which is stale. | `context/AuthContext.tsx` ~471 |
+| BUG-07 | High | **The schema can't be reproduced.** Only 4 of about 11 tables have DDL. `schema.sql` is SQLite syntax (`DATETIME`, `TEXT` IDs) while production is Postgres with UUIDs. | `src/lib/schema.sql` |
+| BUG-08 | High | **Uploads go to the local filesystem**, which fails on Vercel or Render free tiers. | `api/upload` |
+| BUG-09 | Medium | **The trip planner fabricates content.** Any destination outside about 6 mocks gets invented attractions, airlines, prices and visa text. `/api/destinations` always returns 404. | `trip-planner/TripPlannerClient.tsx` |
+| BUG-10 | Medium | **Signup isn't atomic.** It does a user insert then a profile insert, with a manual delete on failure. A crash in between leaves orphan users. The pre-check also races against the unique constraints. | `api/auth/signup` |
+| BUG-11 | Medium | **Signup returns the un-normalised username and email**, while the database stores the lowercase versions. | `api/auth/signup` |
+| BUG-12 | Medium | **Suggestions fake their data.** `mutualConnections` is random, and the 5 suggested users are arbitrary. | `api/user/suggestions` |
+| BUG-13 | Medium | **The privacy toggle and 25 other settings pages don't persist anything.** | `app/settings/*` |
+| BUG-14 | Medium | **The business portal (15 pages) is entirely mock data.** | `app/venture/*` |
+| BUG-15 | Medium | **"Live" doesn't broadcast**; it only previews your own webcam locally. | `page.tsx` ~1108 |
+| BUG-16 | Low | **The 7-day access token is also used as the cookie session**, and the refresh path only sets the cookie when the session is active. | `api/auth/refresh` |
+
+## C. Architecture, dead code and bad patterns
+
+| ID | Sev | Finding |
+|---|---|---|
+| ARC-01 | High | **`src/app/page.tsx` is a 13,567-line client component** with 261 `useState` and 42 `useEffect` calls. Every view is one bundle. Views have no routes, URLs or server rendering. This is the root cause of most of the UX, performance and maintainability problems. |
+| ARC-02 | High | **Auth verification is copy-pasted in about 15 routes**, mixing cookie auth and Bearer auth inconsistently. It needs one `requireUser()` helper. |
+| ARC-03 | High | **No tests, no test runner, no CI.** |
+| ARC-04 | Medium | **An unrelated project is mixed into the repo**: `backend/` (FastAPI), `frontend/`, `docker-compose.yml` and `ARCHITECTURE.md` belong to the "Coastal Erosion" platform. |
+| ARC-05 | Medium | **Dead or stray files**: `src/lib/db.ts` (SQLite, imports an uninstalled package), `test-posts.js`, `test-table.js`, `error.html` (a saved Next error page), `fix-foreign-keys.sql`, `prompts/`, and `puppeteer` in dependencies (unused, about 300 MB). |
+| ARC-06 | Medium | **ESLint reports 220 errors**: 131 `no-explicit-any`, 100 unused variables, 26 `set-state-in-effect`, 10 impure-render calls (`Math.random` in render), plus `immutability` and `refs` errors. |
+| ARC-07 | Medium | **About 780 inline style objects and no design tokens.** Tailwind is installed but unused. |
+| ARC-08 | Low | **API response shapes are inconsistent** (`{feed}`, `{data}`, bare arrays), and `token` is duplicated as `accessToken` for "backward compatibility". |
+
+## D. UI/UX (mobile first)
+
+| ID | Sev | Finding |
+|---|---|---|
+| UX-01 | High | **Mobile performance is poor.** The whole app is one client bundle with 91 raw `<img>` tags (no `next/image`), autoplaying Mixkit videos and 17 MB of public assets (5.5 MB of PNG icons). Lighthouse 90+ isn't reachable without splitting the app and optimising images. _Not measured yet; I'll measure once the app runs against a live DB._ |
+| UX-02 | High | **Navigation is state, not routes.** The back button and deep links don't work, and you can't share a profile, post or vlog URL. |
+| UX-03 | Medium | **Desktop-first inline layouts.** Mobile needs a consistent bottom navigation, safe-area insets and gesture support for stories and reels (swipe and hold). |
+| UX-04 | Medium | **Accessibility.** 7 images are missing alt text, emoji are used as icons without labels, focus states are inconsistent, and colour contrast on the glass panels needs checking against WCAG AA. |
+| UX-05 | Medium | **No loading states.** There are no skeleton loaders, and empty or error states fall back silently to mock data, so users can't tell real content from fake. |
+| UX-06 | Low | **Typography and spacing are inconsistent** because there's no type scale. |
+
+## E. Fix plan (order)
+
+1. **Foundation.** Add a test runner (Vitest), a new Supabase project with full migrations and RLS, a server-only service-role client, `requireUser()`, env validation that fails fast on a missing `JWT_SECRET`, and security headers.
+2. **Critical and high security fixes** SEC-01 to SEC-12, each with a test.
+3. **API contract fixes** BUG-01 to BUG-08, implementing the missing like, save, comment, follow, stories and notification routes, with Supabase Storage for uploads.
+4. **Remove dead code** (ARC-04, ARC-05) and fix the ESLint errors.
+5. **Split `page.tsx` into routes and components** (ARC-01). This happens together with the UI theme work after you pick a direction, so the UI isn't restyled twice.
+
+Steps 1–3 require a working Supabase project (see the open inputs in PRODUCT_UNDERSTANDING §7).
