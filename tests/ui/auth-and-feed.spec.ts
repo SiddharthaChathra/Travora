@@ -1,40 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { Upload as TusUpload } from 'tus-js-client';
 import { resetRateLimits } from './db';
+import { PASSWORD, loggedInMarker, newUsername, openApp, signUpTravellerThroughUi, trackPageErrors } from './helpers';
 
 test.beforeAll(resetRateLimits);
-
-const PASSWORD = 'Sm0ke!Test#2026';
-const newUsername = () => `smoke_ui_${Math.random().toString(36).slice(2, 8)}`;
-
-/** Collects uncaught page errors so each test can assert there were none. */
-function trackPageErrors(page: Page) {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  return errors;
-}
-
-/** Waits past the ~1.8s splash screen. */
-async function openApp(page: Page) {
-  await page.goto('/');
-  await expect(page.getByRole('button', { name: /log in|create new account/i }).first()).toBeVisible();
-}
-
-async function signUpThroughUi(page: Page, username: string) {
-  await page.getByRole('button', { name: 'Create new account' }).click();
-  await page.getByPlaceholder('Email address').fill(`${username}@example.test`);
-  await page.getByPlaceholder('Phone number').fill('9845000000');
-  await page.getByPlaceholder('Password', { exact: true }).fill(PASSWORD);
-  const birthday = page.locator('select');
-  await birthday.nth(0).selectOption({ index: 5 });
-  await birthday.nth(1).selectOption({ index: 10 });
-  await birthday.nth(2).selectOption({ index: 25 });
-  await page.getByPlaceholder('Full name').fill('Smoke UI');
-  await page.getByPlaceholder('Username').fill(username);
-  await page.getByRole('button', { name: 'Submit' }).click();
-}
-
-const loggedInMarker = (page: Page) => page.getByRole('button', { name: 'Notifications' }).first();
 
 test('brand logo and app icons are served', async ({ page, request }) => {
   for (const path of ['/brand/logo-3d.png', '/brand/icon-512.png', '/brand/icon-192.png']) {
@@ -61,7 +30,7 @@ test('login screen renders without page errors', async ({ page }) => {
 test('sign up through the UI: session lives only in httpOnly cookies and survives reload', async ({ page, context }) => {
   const errors = trackPageErrors(page);
   await openApp(page);
-  await signUpThroughUi(page, newUsername());
+  await signUpTravellerThroughUi(page, newUsername());
   await expect(loggedInMarker(page)).toBeVisible();
 
   const cookies = await context.cookies();
@@ -100,7 +69,7 @@ test('a post with an uploaded photo appears in the feed', async ({ page, context
   const errors = trackPageErrors(page);
   await openApp(page);
   const username = newUsername();
-  await signUpThroughUi(page, username);
+  await signUpTravellerThroughUi(page, username);
   await expect(loggedInMarker(page)).toBeVisible();
 
   // Upload a 1x1 PNG exactly like the app does (signed slot → resumable upload → complete),

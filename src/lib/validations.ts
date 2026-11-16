@@ -42,8 +42,8 @@ export const businessProfileSchema = z.object({
   gstNumber: gstSchema.optional().or(z.literal('').transform(() => undefined)),
   phone: trimmed(20).min(6, 'Enter a contact number.'),
   address: trimmed(255).min(5, 'Enter the full address.'),
-  latitude: z.number().min(-90).max(90).optional(),
-  longitude: z.number().min(-180).max(180).optional(),
+  latitude: z.number({ error: 'Drop a pin on the map.' }).min(-90).max(90),
+  longitude: z.number({ error: 'Drop a pin on the map.' }).min(-180).max(180),
   websiteUrl: optionalUrl,
   bookingModel: z.enum(['direct', 'redirect']).default('redirect'),
 });

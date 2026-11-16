@@ -7,9 +7,11 @@ interface ToggleSwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** Accessible name for the switch. */
+  label?: string;
 }
 
-export default function ToggleSwitch({ checked, onChange, disabled }: ToggleSwitchProps) {
+export default function ToggleSwitch({ checked, onChange, disabled, label }: ToggleSwitchProps) {
   return (
     <label className="switch" style={{ display: 'inline-block', position: 'relative', width: '40px', height: '22px', userSelect: 'none' }}>
       <input 
@@ -17,6 +19,8 @@ export default function ToggleSwitch({ checked, onChange, disabled }: ToggleSwit
         checked={checked} 
         onChange={(e) => onChange(e.target.checked)} 
         disabled={disabled}
+        role="switch"
+        aria-label={label}
         style={{ opacity: 0, width: 0, height: 0 }}
       />
       <motion.span 

@@ -4,6 +4,20 @@
 // Note: the 6 MB upload check takes ~1 minute on slow connections.
 
 import { createRequire } from 'module';
+import fs from 'fs';
+import { createClient } from '@supabase/supabase-js';
+
+/** The run signs up more accounts than the per-IP signup limit allows; tests reset the window (service role, test-only). */
+async function resetRateLimits() {
+  const env = Object.fromEntries(
+    fs.readFileSync('.env.local', 'utf8').split(/\r?\n/)
+      .filter((l) => l && !l.startsWith('#') && l.includes('='))
+      .map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]),
+  );
+  const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  const { error } = await db.from('rate_limits').delete().neq('key', '');
+  if (error) throw error;
+}
 
 const { Upload: TusUpload } = createRequire(import.meta.url)('tus-js-client');
 
@@ -249,6 +263,35 @@ async function main() {
   check('switching back requires a privacy choice', r.status === 400);
   r = await alice.call('PUT', '/api/user/update', { travellerType: 'normal', isPrivate: true });
   check('switch back to normal + private', r.json.user?.isPrivate === true);
+
+  console.log('\nSignup helpers (Phase 3)');
+  const anon = new Browser();
+  r = await anon.call('GET', `/api/auth/check-username?username=${aliceName}`);
+  check('check-username: taken name reported', r.status === 200 && r.json.available === false, JSON.stringify(r.json));
+  r = await anon.call('GET', `/api/auth/check-username?username=free_${run}_x`);
+  check('check-username: free name available', r.status === 200 && r.json.available === true, JSON.stringify(r.json));
+  r = await anon.call('GET', '/api/auth/check-username?username=a%20b');
+  check('check-username: invalid name gets a reason', r.status === 200 && r.json.available === false && !!r.json.reason);
+  r = await anon.call('GET', '/api/geo/search?q=ab');
+  check('geo/search: too-short query → 400', r.status === 400, `${r.status}`);
+  r = await anon.call('GET', '/api/geo/search?q=Udupi');
+  check('geo/search: returns places (or 503 if Nominatim is down)', (r.status === 200 && Array.isArray(r.json.places) && r.json.places.length > 0) || r.status === 503, `${r.status}`);
+  r = await anon.call('GET', '/api/geo/reverse?lat=999&lon=0');
+  check('geo/reverse: invalid coordinates → 400', r.status === 400, `${r.status}`);
+
+  console.log('\nBusiness signup (Phase 3)');
+  await resetRateLimits();
+  const biz = new Browser();
+  const bizName = `smoke_biz_${run}`;
+  r = await signup(biz, bizName, {
+    role: 'business',
+    businessProfile: { businessName: 'Smoke Stay', businessType: 'hotel', registrationNumber: 'REG-1', gstNumber: '29abcde1234f1z5', phone: '+91 98450 00000', address: 'Beach Road, Malpe', latitude: 13.35, longitude: 74.7, bookingModel: 'direct' },
+  });
+  check('business signup → 201, public, pending verification', r.status === 201 && r.json.user?.isPrivate === false && r.json.user?.businessProfile?.verificationStatus === 'pending', JSON.stringify(r.json.user?.businessProfile ?? r.json));
+  r = await biz.call('PUT', '/api/user/privacy', { isPrivate: true });
+  check('business cannot go private', r.status >= 400, `${r.status}`);
+  r = await signup(new Browser(), `smoke_nopin_${run}`, { role: 'business', businessProfile: { businessName: 'No Pin', businessType: 'agency', registrationNumber: 'R', phone: '+91 98450 00000', address: 'Somewhere' } });
+  check('business signup without a map pin → 400', r.status === 400, `${r.status}`);
 
   console.log('\nLogout');
   r = await alice.call('POST', '/api/auth/logout');

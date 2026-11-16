@@ -1,0 +1,35 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--radius-pill, 999px);
+  font-family: var(--font-body);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.sm { font-size: 11px; padding: 2px 9px 2px 7px; }
+.md { font-size: 13px; padding: 4px 12px 4px 9px; }
+.icon {
+  width: 1.15em;
+  height: 1.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Colours from the Postcard Sky palette; text meets WCAG AA on each tint. */
+.normal { color: #1659ad; background: rgba(29, 111, 209, 0.1); border-color: rgba(29, 111, 209, 0.2); }
+.vlogger { color: #b23a17; background: rgba(255, 122, 89, 0.14); border-color: rgba(255, 122, 89, 0.3); }
+.agency { color: #0f6e5c; background: rgba(47, 181, 143, 0.14); border-color: rgba(47, 181, 143, 0.3); }
+.hotel { color: #8a5300; background: rgba(255, 179, 71, 0.18); border-color: rgba(255, 179, 71, 0.4); }
+.restaurant { color: #9b2c48; background: rgba(240, 98, 146, 0.13); border-color: rgba(240, 98, 146, 0.3); }
+:global([data-theme='dark']) .normal { color: #9cc8ff; }
+:global([data-theme='dark']) .vlogger { color: #ffb39f; }
+:global([data-theme='dark']) .agency { color: #7fe0c4; }
+:global([data-theme='dark']) .hotel { color: #ffd08a; }
+:global([data-theme='dark']) .restaurant { color: #ff9fbe; }
+.verified { color: #1d6fd1; font-weight: 800; }
+.pending { font-weight: 600; opacity: 0.8; }

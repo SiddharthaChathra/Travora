@@ -14,7 +14,7 @@ const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
-  `img-src 'self' data: blob: ${supabaseUrl} https://images.unsplash.com https://api.dicebear.com https://flagcdn.com https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.tile.openstreetmap.org`,
+  `img-src 'self' data: blob: ${supabaseUrl} https://images.unsplash.com https://api.dicebear.com https://flagcdn.com https://server.arcgisonline.com https://tile.openstreetmap.org`,
   `media-src 'self' blob: ${supabaseUrl} https://assets.mixkit.co`,
   `connect-src 'self' ${supabaseUrl} ${supabaseStorageUrl} https://router.project-osrm.org https://ipapi.co https://open.er-api.com${isDev ? " ws: wss:" : ""}`,
   "frame-ancestors 'none'",

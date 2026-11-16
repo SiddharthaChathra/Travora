@@ -12825,3 +12825,9 @@ input:checked + .slider:before {
   to { transform: scale(1); opacity: 1; }
 }
 
+
+/* Map tiles: OpenStreetMap has no dark style, so dark maps invert the light tiles. */
+.tv-map-tiles-dark,
+[data-theme='dark'] .tv-map-tiles {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7);
+}

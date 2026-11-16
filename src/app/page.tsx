@@ -14,6 +14,8 @@ import dynamic from 'next/dynamic';
 import MapLoader from '@/components/shared/MapLoader';
 import FollowButton from '@/components/shared/FollowButton';
 import TheTrail from '@/components/shared/TheTrail';
+import AccountBadge from '@/components/account/AccountBadge';
+import { accountKindOf, type AccountKind } from '@/lib/account-types';
 
 const InteractiveMap = dynamic(() => import('@/components/shared/InteractiveMap'), {
   ssr: false,
@@ -31,6 +33,8 @@ interface ProfileOwner {
   postsCount: string;
   countriesCount: string;
   badgesCount: string;
+  /** Account kind, when known (drives the profile badge). */
+  kind?: AccountKind;
 }
 
 /** One story in the tray/viewer (flattened from the grouped /api/stories response). */
@@ -742,7 +746,6 @@ export default function Home() {
 
   // Form Switch States
   const [formMode, setFormMode] = useState<'login' | 'signup' | 'forgot_password' | 'verify_otp'>('login');
-  const [userRole, setUserRole] = useState<'traveller' | 'business'>('traveller');
   const [showPassword, setShowPassword] = useState(false);
 
   // Input states (Common)
@@ -752,24 +755,12 @@ export default function Home() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [otp, setOtp] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
 
   // Birthday Selects
-  const [birthMonth, setBirthMonth] = useState('Month');
-  const [birthDay, setBirthDay] = useState('Day');
-  const [birthYear, setBirthYear] = useState('Year');
 
   // Traveller Specific Inputs
-  const [isVlogger, setIsVlogger] = useState(false);
 
   // Business Specific Inputs
-  const [businessType, setBusinessType] = useState<'agency' | 'hotel' | 'restaurant'>('agency');
-  const [businessName, setBusinessName] = useState('');
-  const [registrationNumber, setRegistrationNumber] = useState('');
-  const [address, setAddress] = useState('');
-  const [websiteUrl, setWebsiteUrl] = useState('');
-  const [bookingModel, setBookingModel] = useState<'direct' | 'redirect'>('direct');
 
   // Form UI Feedback States
   const [errorMsg, setErrorMsg] = useState('');
@@ -3656,58 +3647,6 @@ export default function Home() {
         } else {
           setErrorMsg(result.error || 'Invalid credentials');
         }
-      } else {
-        // Sign Up Flow
-        if (!Object.values(checkPassword(password)).every(Boolean)) {
-          setErrorMsg('Please fix the errors before submitting.');
-          setSubmitting(false);
-          return;
-        }
-
-        const signupData: Record<string, unknown> = {
-          role: userRole,
-          username,
-          email,
-          phone,
-          password,
-          fullName,
-        };
-
-        if (userRole === 'traveller') {
-          signupData.travellerType = isVlogger ? 'vlogger' : 'normal';
-        } else {
-          signupData.businessProfile = {
-            businessType,
-            businessName,
-            registrationNumber,
-            phone,
-            address,
-            websiteUrl: websiteUrl || undefined,
-            bookingModel: bookingModel
-          };
-        }
-
-        const result = await signup(signupData);
-        if (result.success) {
-          localStorage.removeItem('user_view_mode');
-          if (showAddAccount) {
-            setShowAddAccount(false);
-            window.history.replaceState({}, '', '/');
-            await refreshSavedAccounts();
-          }
-          setSuccessMsg(showAddAccount ? 'New account created and added! Switch to it from Switch Accounts.' : 'Account created successfully!');
-          setUsername('');
-          setEmail('');
-          setPassword('');
-          setFullName('');
-          setPhone('');
-          setBusinessName('');
-          setRegistrationNumber('');
-          setAddress('');
-          setWebsiteUrl('');
-        } else {
-          setErrorMsg(result.error || 'Signup failed');
-        }
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'An unexpected error occurred');
@@ -3725,10 +3664,6 @@ export default function Home() {
     }
   };
 
-  // Helper arrays for Birthday drop downs
-  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const days = Array.from({ length: 31 }, (_, i) => String(i + 1));
-  const years = Array.from({ length: 80 }, (_, i) => String(2026 - i));
 
   // Forgot Password Handlers
   const handleForgotStep1 = async (e: React.FormEvent) => {
@@ -8809,6 +8744,11 @@ export default function Home() {
                         <div className="profile-action-row">
                           <div className="profile-username-level-row">
                             <h2 className="profile-username-header">@{profileOwnerUser ? profileOwnerUser.username.replace('@', '') : (editUsername || user.username)}</h2>
+                            {profileOwnerUser ? (
+                              profileOwnerUser.kind && <AccountBadge kind={profileOwnerUser.kind} size="sm" />
+                            ) : (
+                              <AccountBadge kind={accountKindOf(user)} size="sm" verification={user.businessProfile?.verificationStatus} />
+                            )}
                             <div className="profile-rank-badge-header">
                               <svg width="10" height="10" viewBox="0 0 24 24" fill="#f59e0b">
                                 <path d="M12 2L3 5v6c0 5.5 4.5 10 9 12 4.5-2 9-6.5 9-12V5l-9-3z" />
@@ -13119,247 +13059,12 @@ export default function Home() {
                   <button
                     type="button"
                     className="btn-outline"
-                    onClick={() => {
-                      setFormMode('signup');
-                      setErrorMsg('');
-                      setSuccessMsg('');
-                      setPassword(''); // Clear shared password state
-                    }}
+                    onClick={() => router.push(showAddAccount ? '/signup?add=1' : '/signup')}
                   >
                     Create new account
                   </button>
                 </form>
-              ) : (
-                /* --- SIGN UP VIEW --- */
-                <form onSubmit={handleSubmit}>
-                  <h2 className="form-title" style={{ textAlign: 'left', marginBottom: '4px' }}>Get started on Travora</h2>
-                  <p className="form-subtitle" style={{ textAlign: 'left', marginBottom: '24px' }}>Sign up to see photos and videos from your friends.</p>
-
-                  {/* Traveller vs Venture Sub-tabs */}
-                  <div className="tabs-container" style={{ marginBottom: '16px' }}>
-                    <button
-                      type="button"
-                      className={`tab-btn ${userRole === 'traveller' ? 'active' : ''}`}
-                      onClick={() => { setUserRole('traveller'); setErrorMsg(''); }}
-                    >
-                      Traveller
-                    </button>
-                    <button
-                      type="button"
-                      className={`tab-btn ${userRole === 'business' ? 'active' : ''}`}
-                      onClick={() => { setUserRole('business'); setErrorMsg(''); }}
-                    >
-                      Ventures
-                    </button>
-                  </div>
-
-                  {/* 1. Email and Phone */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <div className="form-input-container">
-                        <input
-                          type="email"
-                          name="signup-email-new"
-                          className="form-input"
-                          placeholder="Email address"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          required
-                          autoComplete="off"
-                        />
-                      </div>
-                    </div>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <div className="form-input-container">
-                        <input
-                          type="tel"
-                          name="signup-phone-new"
-                          className="form-input"
-                          placeholder="Phone number"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          required
-                          pattern="\d{10}"
-                          title="10-digit phone number"
-                          autoComplete="off"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Honeypots to trap browser autofill */}
-                  <div style={{ position: 'absolute', opacity: 0, zIndex: -1, pointerEvents: 'none' }} aria-hidden="true">
-                    <input type="text" name="fake-email" tabIndex={-1} autoComplete="username" />
-                    <input type="password" name="fake-password" tabIndex={-1} autoComplete="current-password" />
-                  </div>
-
-                  {/* 2. Password with visibility toggle */}
-                  <div className="form-group">
-                    <div className="form-input-container">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        name="signup-new-secure-password"
-                        className="form-input"
-                        placeholder="Password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        required
-                        minLength={8}
-                        autoComplete="new-password"
-                      />
-                      <button
-                        type="button"
-                        className="password-toggle-icon"
-                        onClick={() => setShowPassword(!showPassword)}
-                      >
-                        {showPassword ? 'Hide' : 'Show'}
-                      </button>
-                    </div>
-                    <PasswordChecklist pwd={password} />
-                  </div>
-
-                  {/* 3. Birthday */}
-                  <div className="form-group">
-                    <label className="form-label" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>Birthday</label>
-                    <div className="birthday-grid">
-                      <select className="form-input" value={birthMonth} onChange={(e) => setBirthMonth(e.target.value)} style={{ padding: '12px 10px' }}>
-                        <option disabled>Month</option>
-                        {months.map((m) => <option key={m} value={m}>{m}</option>)}
-                      </select>
-                      <select className="form-input" value={birthDay} onChange={(e) => setBirthDay(e.target.value)} style={{ padding: '12px 10px' }}>
-                        <option disabled>Day</option>
-                        {days.map((d) => <option key={d} value={d}>{d}</option>)}
-                      </select>
-                      <select className="form-input" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} style={{ padding: '12px 10px' }}>
-                        <option disabled>Year</option>
-                        {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* 4. Full Name */}
-                  <div className="form-group">
-                    <div className="form-input-container">
-                      <input
-                        type="text"
-                        className="form-input"
-                        placeholder="Full name"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  {/* 5. Username */}
-                  <div className="form-group">
-                    <div className="form-input-container">
-                      <input
-                        type="text"
-                        className="form-input"
-                        placeholder="Username"
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  {/* Traveller Onboard Fields */}
-                  {userRole === 'traveller' ? (
-                    <div className="toggle-group">
-                      <div>
-                        <span className="toggle-title">Join as a Travel Vlogger</span>
-                        <span className="toggle-desc" style={{ display: 'block' }}>Share journeys as a vlogger.</span>
-                      </div>
-                      <label className="switch">
-                        <input
-                          type="checkbox"
-                          checked={isVlogger}
-                          onChange={(e) => setIsVlogger(e.target.checked)}
-                        />
-                        <span className="slider"></span>
-                      </label>
-                    </div>
-                  ) : (
-                    /* Ventures Onboard Fields */
-                    <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                      <div className="form-group">
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="Venture Name (Agency/Stay)"
-                          value={businessName}
-                          onChange={(e) => setBusinessName(e.target.value)}
-                          required
-                        />
-                      </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: '10px' }}>
-                        <select
-                          className="form-input"
-                          value={businessType}
-                          onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setBusinessType(e.target.value as typeof businessType)}
-                          style={{ padding: '12px 10px' }}
-                        >
-                          <option value="agency">Agency / Tour</option>
-                          <option value="hotel">Hotel / Stay</option>
-                          <option value="restaurant">Restaurant / Café</option>
-                        </select>
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="License No."
-                          value={registrationNumber}
-                          onChange={(e) => setRegistrationNumber(e.target.value.toUpperCase())}
-                          required
-                          pattern="^[A-Z0-9]{8,15}$"
-                          title="Must be 8-15 uppercase letters or numbers"
-                          autoComplete="off"
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="Venture Street Address"
-                          value={address}
-                          onChange={(e) => setAddress(e.target.value)}
-                          required
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <input
-                          type="url"
-                          className="form-input"
-                          placeholder="Website URL (Optional)"
-                          value={websiteUrl}
-                          onChange={(e) => setWebsiteUrl(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <button type="submit" className="btn-primary" disabled={submitting}>
-                    {submitting ? 'Creating account...' : 'Submit'}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn-outline"
-                    onClick={() => {
-                      setFormMode('login');
-                      setErrorMsg('');
-                      setSuccessMsg('');
-                      setPassword(''); // Clear shared password state
-                    }}
-                  >
-                    I already have an account
-                  </button>
-                </form>
-              )}
+              ) : null}
 
               {/* Page Footer Navigation Links */}
               <div className="page-footer">

@@ -54,6 +54,12 @@ export const POST = route(async (req) => {
     throw error;
   }
 
+  // Businesses submit registration details at signup; they wait for review.
+  if (input.role === 'business') {
+    const { error: statusError } = await db().from('business_profiles').update({ verification_status: 'pending' }).eq('user_id', userId as string);
+    if (statusError) console.error('[signup] could not mark business pending:', statusError);
+  }
+
   const user = await loadClientUser(userId as string);
   if (!user) throw new Error('Account created but could not be loaded');
 

@@ -10,6 +10,8 @@ export const LIMITS = {
   write: { limit: 120, windowSeconds: 60 },
   upload: { limit: 30, windowSeconds: 60 * 60 },
   message: { limit: 60, windowSeconds: 60 },
+  geocode: { limit: 30, windowSeconds: 60 },
+  usernameCheck: { limit: 60, windowSeconds: 60 },
 } as const;
 
 /** Postgres-backed fixed-window limiter (works across serverless instances on the free tier). */

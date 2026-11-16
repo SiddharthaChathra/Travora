@@ -3,6 +3,7 @@ import L from 'leaflet';
 import Supercluster from 'supercluster';
 import 'leaflet/dist/leaflet.css';
 import { bookingsStore } from '@/lib/demo-data';
+import { OSM_ATTRIBUTION, OSM_TILES } from '@/lib/map-tiles';
 
 interface Destination {
   name: string;
@@ -381,11 +382,12 @@ export default function InteractiveMap({
       map.removeLayer(tileLayerRef.current);
     }
 
-    const darkUrl = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
     const satelliteUrl = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
-    const newLayer = L.tileLayer(style === 'dark' ? darkUrl : satelliteUrl, {
-      maxZoom: 18
+    const newLayer = L.tileLayer(style === 'dark' ? OSM_TILES : satelliteUrl, {
+      maxZoom: 18,
+      attribution: style === 'dark' ? OSM_ATTRIBUTION : 'Imagery &copy; Esri',
+      className: style === 'dark' ? 'tv-map-tiles tv-map-tiles-dark' : undefined,
     }).addTo(map);
 
     tileLayerRef.current = newLayer;

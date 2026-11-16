@@ -6,6 +6,19 @@ _Phase 2 input. Audited on 2026-11-16 from the code, `tsc` (passes), and ESLint 
 
 Each item has an ID so fixes and tests can reference it.
 
+## Status after Phase 3 — account model and signup (2026-11-17)
+
+| Status | Item |
+|---|---|
+| ✅ Done and tested | Guided signup at `/signup`: traveller → Personal/Creator, or business → agency/hotel/restaurant → business details (registration no., optional GSTIN, contact, booking model) → map pin + address → login details. Live username check. Old inline signup form removed from `page.tsx`. |
+| ✅ Done and tested | Business accounts start as **Verification pending**; the map pin is required by the server, not only the UI. Business signup lands on `/venture/dashboard`. |
+| ✅ Done and tested | Settings → Account type: Personal/Creator cards, one-time Creator explainer, "Keep public / Go private" on switching back. Business accounts see their type and verification status. |
+| ✅ Done and tested | Settings → Privacy is now real (it used to show a fake "saved" alert). The toggle is locked with the reason shown for Creator and Business accounts; the server rejects it too. |
+| ✅ Done | Account-type badge on your own profile header. |
+| ✅ Fixed (found this phase) | **Maps were blank.** CARTO basemaps now return an "API key required" placeholder. Both maps now use OpenStreetMap tiles (free, no key, attribution shown; dark mode uses a CSS filter). |
+| ⏳ Open | Badge on **other people's** profiles: those profiles are still mock data in `page.tsx`; needs a public profile API (traveller-features phase). |
+| ⏳ Open | **No business verification review yet.** Nothing moves an account from "pending" to "verified"; needs an admin review screen (business-rebuild phase). GSTIN format is checked, not verified against the GST portal. |
+
 ## Status after Phase 2 (2026-11-16)
 
 | Status | IDs |
