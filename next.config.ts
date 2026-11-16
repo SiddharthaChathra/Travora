@@ -46,7 +46,8 @@ const nextConfig: NextConfig = {
   experimental: { turbopackFileSystemCacheForDev: !inSyncedFolder },
   poweredByHeader: false,
   // Dev only: lets a phone on the same Wi-Fi open the dev server (http://<this PC's IP>:3100).
-  allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],
+  // Covers home routers and phone hotspots (Android 192.168.x.x, iPhone 172.20.10.x).
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "172.*.*.*"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
