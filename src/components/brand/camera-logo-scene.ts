@@ -45,6 +45,20 @@ function canvasTexture(width: number, height: number, paint: (g: CanvasRendering
   return tex;
 }
 
+/**
+ * Additive light that leaves the canvas alpha untouched. Plain additive blending
+ * also adds alpha, so over a light page a glow on a transparent canvas showed as a grey ring.
+ */
+function lightBlend(material: THREE.Material) {
+  material.blending = THREE.CustomBlending;
+  material.blendEquation = THREE.AddEquation;
+  material.blendSrc = THREE.SrcAlphaFactor;
+  material.blendDst = THREE.OneFactor;
+  material.blendSrcAlpha = THREE.ZeroFactor;
+  material.blendDstAlpha = THREE.OneFactor;
+  return material;
+}
+
 function glowSprite(hex: number, size: number, opacity: number) {
   const color = '#' + hex.toString(16).padStart(6, '0');
   const map = canvasTexture(128, 128, (g) => {
@@ -55,7 +69,7 @@ function glowSprite(hex: number, size: number, opacity: number) {
     g.fillStyle = grd;
     g.fillRect(0, 0, 128, 128);
   });
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const s = new THREE.Sprite(lightBlend(new THREE.SpriteMaterial({ map, transparent: true, opacity, depthWrite: false })) as THREE.SpriteMaterial);
   s.scale.set(size, size, 1);
   return s;
 }
@@ -65,7 +79,7 @@ function glowDisc(hex: number, size: number, opacity: number) {
   const sprite = glowSprite(hex, 1, opacity);
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(size, size),
-    new THREE.MeshBasicMaterial({ map: sprite.material.map, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+    lightBlend(new THREE.MeshBasicMaterial({ map: sprite.material.map, transparent: true, opacity, depthWrite: false, toneMapped: false })) as THREE.MeshBasicMaterial,
   );
   sprite.material.dispose();
   return mesh;
@@ -120,16 +134,19 @@ function studioEnvironment(renderer: THREE.WebGLRenderer) {
 
 export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDrawingBuffer?: boolean } = {}): CameraLogo {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: opts.preserveDrawingBuffer ?? false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.95;
+  // Up to 3x so the logo stays crisp on high-density phone screens.
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
+  // Neutral tone mapping keeps the brand colours true (ACES desaturated and softened them).
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.0;
 
   const scene = new THREE.Scene();
   const envTarget = studioEnvironment(renderer);
   scene.environment = envTarget.texture;
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   // Framed so the camera fills ~85% of a 4:3 box, with room for the intro swing.
-  camera.position.set(0, 0.15, 7.7);
+  // Straight-on and close: no top/bottom faces showing, details as large as possible.
+  camera.position.set(0, 0.0, 7.4);
   camera.lookAt(0, 0.0, 0);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x9cbad8, 1.6));
@@ -356,9 +373,10 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
     }
   }
 
-  // River ribbon: from the valley, out of the lens and over the camera body.
+  // River ribbon: winds from the valley to the bottom of the lens and fades under the rim
+  // (it used to spill over the camera body, which read as a second shape).
   const riverCurve = new THREE.CatmullRomCurve3(
-    [[0.05, -0.28], [-0.12, -0.5], [0.08, -0.76], [-0.16, -1.02], [-0.5, -1.22], [-0.85, -1.36]].map(([x, y]) => new THREE.Vector3(x + LENS.x, y + LENS.y, 0)),
+    [[0.04, -0.3], [-0.1, -0.56], [0.06, -0.8], [-0.04, -1.05]].map(([x, y]) => new THREE.Vector3(x + LENS.x, y + LENS.y, 0)),
   );
   const RN = 80;
   const rPos: number[] = [];
@@ -369,7 +387,7 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
     const p = riverCurve.getPoint(t);
     const tan = riverCurve.getTangent(t);
     const n = new THREE.Vector3(-tan.y, tan.x, 0);
-    const w = 0.025 + 0.2 * Math.pow(t, 1.4);
+    const w = 0.03 + 0.19 * Math.pow(t, 1.1);
     rPos.push(p.x + n.x * w, p.y + n.y * w, 0, p.x - n.x * w, p.y - n.y * w, 0);
     rUv.push(0, t, 1, t);
     if (i < RN) {
@@ -411,7 +429,7 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
   });
   shimmerMap.wrapS = shimmerMap.wrapT = THREE.RepeatWrapping;
   shimmerMap.repeat.set(1, 3);
-  const shimmer = new THREE.Mesh(riverGeo, new THREE.MeshBasicMaterial({ map: shimmerMap, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.35 }));
+  const shimmer = new THREE.Mesh(riverGeo, lightBlend(new THREE.MeshBasicMaterial({ map: shimmerMap, transparent: true, depthWrite: false, opacity: 0.35 })) as THREE.MeshBasicMaterial);
   shimmer.position.z = FRONT + 0.035;
   shimmer.renderOrder = 3;
   pivot.add(shimmer);
@@ -425,11 +443,6 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
   flash.renderOrder = 6;
   pivot.add(flash);
 
-  const shadow = glowSprite(0x0b2f66, 1, 0);
-  shadow.material.blending = THREE.NormalBlending;
-  shadow.position.set(0, -2.0, -0.6);
-  shadow.scale.set(5.4, 1.1, 1);
-  logo.add(shadow);
 
   /** Wraps x into [-span/2, span/2) so drifting elements loop across the lens. */
   const wrap = (x: number, span: number) => ((((x + span / 2) % span) + span) % span) - span / 2;
@@ -443,11 +456,9 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
     const pop = easeOutBack(a);
     pivot.scale.setScalar(Math.max(0.001, 0.55 + 0.45 * pop));
     const idle = seg(t, 1.8, 2.6);
-    pivot.rotation.y = (1 - easeOutCubic(a)) * -1.25 + Math.sin(now * 0.55) * 0.22 * idle;
-    pivot.rotation.x = 0.08 + Math.sin(now * 0.42) * 0.05 * idle;
-    logo.position.y = 0.15 + Math.sin(now * 0.9) * 0.06 * idle + (1 - easeOutCubic(a)) * -0.4;
-    shadow.material.opacity = 0.16 * a;
-    shadow.scale.x = 5.4 - Math.sin(now * 0.9) * 0.25 * idle;
+    pivot.rotation.y = (1 - easeOutCubic(a)) * -1.25 + Math.sin(now * 0.55) * 0.16 * idle;
+    pivot.rotation.x = Math.sin(now * 0.42) * 0.035 * idle;
+    logo.position.y = Math.sin(now * 0.9) * 0.05 * idle + (1 - easeOutCubic(a)) * -0.4;
 
     const b = easeOutBack(seg(t, 0.25, 0.8));
     barrelPivot.position.z = -0.45 * (1 - b);
@@ -496,9 +507,8 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
     },
     setStillPose() {
       update(INTRO_SECONDS + 2, 0);
-      pivot.rotation.set(0.06, -0.18, 0);
-      logo.position.y = 0.1;
-      shadow.visible = false;
+      pivot.rotation.set(0, -0.14, 0);
+      logo.position.y = 0;
       glint.material.opacity = 0;
       sweep.intensity = 0;
     },
