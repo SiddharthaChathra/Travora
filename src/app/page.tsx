@@ -3596,7 +3596,7 @@ export default function Home() {
           setContentVisible(true);
         }, 800);
         return () => clearTimeout(removalTimeout);
-      }, 1000);
+      }, 1700); // long enough for the logo's ~1.9 s intro to finish before the fade
       return () => clearTimeout(delayTimeout);
     }
   }, [loading]);
@@ -12951,7 +12951,7 @@ export default function Home() {
 
             {/* Logo Header (re-appears at top of form) */}
             <div className="logo-header">
-              <Logo theme={theme} width={110} animated />
+              <Logo theme={theme} width={150} animated />
             </div>
 
             {/* --- Sign In / Sign Up Forms View --- */}

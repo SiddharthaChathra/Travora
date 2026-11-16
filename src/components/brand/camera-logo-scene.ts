@@ -18,18 +18,14 @@ export interface CameraLogo {
 }
 
 /** Seconds until the intro has settled into its idle loop. */
-export const INTRO_SECONDS = 3.4;
+export const INTRO_SECONDS = 1.9;
 
 const PALETTE = {
   body: 0x1d6fd1,
   ring: 0xe8eef5,
   accent: 0xff7a59,
   sun: 0xffb347,
-  inner: 0x0f2a4d,
-  iris: 0x0b2f66,
-  ridgeFar: 0x8fbfe9,
-  ridgeMid: 0x3f7fc0,
-  ridgeNear: 0x1d5aa6,
+  inner: 0x2c5f99,
   bird: 0x1d3e66,
 };
 
@@ -62,6 +58,17 @@ function glowSprite(hex: number, size: number, opacity: number) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false }));
   s.scale.set(size, size, 1);
   return s;
+}
+
+/** A glow that lies flat in its layer (a camera-facing sprite would slice into nearby layers when the logo sways). */
+function glowDisc(hex: number, size: number, opacity: number) {
+  const sprite = glowSprite(hex, 1, opacity);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(size, size),
+    new THREE.MeshBasicMaterial({ map: sprite.material.map, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+  );
+  sprite.material.dispose();
+  return mesh;
 }
 
 function roundedRect(w: number, h: number, r: number, cx = 0, cy = 0) {
@@ -169,7 +176,7 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
   pivot.add(shutter);
   const finder = new THREE.Mesh(
     new THREE.CylinderGeometry(0.17, 0.17, 0.12, 40),
-    new THREE.MeshPhysicalMaterial({ color: PALETTE.inner, roughness: 0.05, clearcoat: 1, metalness: 0.2 }),
+    new THREE.MeshPhysicalMaterial({ color: 0x0f2a4d, roughness: 0.05, clearcoat: 1, metalness: 0.2 }),
   );
   finder.rotation.x = Math.PI / 2;
   finder.position.set(1.3, 0.72, FRONT + 0.02);
@@ -193,30 +200,74 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
   tube.position.set(LENS.x, LENS.y, -0.05);
   pivot.add(tube);
 
-  // Landscape inside the lens.
+  // Landscape inside the lens: a bright postcard sunrise. Unlit (MeshBasic)
+  // materials keep it vivid at every size, from the splash to a 32 px icon.
   const scenery = new THREE.Group();
   scenery.position.set(LENS.x, LENS.y, 0);
   pivot.add(scenery);
   const R = LR - 0.02;
+  const flat = (geo: THREE.BufferGeometry, color: number, z: number, opacity = 1) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, toneMapped: false }));
+    m.position.z = z;
+    scenery.add(m);
+    return m;
+  };
   const skyMap = canvasTexture(4, 256, (g) => {
     const grd = g.createLinearGradient(0, 0, 0, 256);
-    grd.addColorStop(0, '#9fd0ff');
-    grd.addColorStop(0.55, '#e4f3ff');
-    grd.addColorStop(0.75, '#ffe9cf');
-    grd.addColorStop(1, '#ffffff');
+    grd.addColorStop(0, '#6db8ff');
+    grd.addColorStop(0.35, '#a9d6ff');
+    grd.addColorStop(0.55, '#e0f1ff');
+    grd.addColorStop(0.72, '#ffe2bf');
+    grd.addColorStop(1, '#fff5e8');
     g.fillStyle = grd;
     g.fillRect(0, 0, 4, 256);
   });
-  const sky = new THREE.Mesh(new THREE.CircleGeometry(R, 72), new THREE.MeshBasicMaterial({ map: skyMap }));
-  sky.position.z = -0.25;
+  const sky = new THREE.Mesh(new THREE.CircleGeometry(R, 72), new THREE.MeshBasicMaterial({ map: skyMap, toneMapped: false }));
+  sky.position.z = -0.3;
   scenery.add(sky);
-  const sun = new THREE.Mesh(new THREE.CircleGeometry(0.27, 48), new THREE.MeshBasicMaterial({ color: PALETTE.sun }));
-  sun.position.set(0.38, 0.12, -0.2);
-  scenery.add(sun);
-  const sunGlow = glowSprite(PALETTE.sun, 1.5, 0.7);
-  sunGlow.position.set(0.38, 0.12, -0.19);
-  scenery.add(sunGlow);
-  const ridge = (fn: (x: number) => number, hex: number, z: number) => {
+
+  // Sun with slowly turning rays.
+  const sunGroup = new THREE.Group();
+  sunGroup.position.set(0.36, 0.34, -0.27);
+  scenery.add(sunGroup);
+  const rayShapes: THREE.Shape[] = [];
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    const s = new THREE.Shape();
+    s.moveTo(0, 0);
+    s.lineTo(Math.cos(a - 0.08) * 0.52, Math.sin(a - 0.08) * 0.52);
+    s.lineTo(Math.cos(a + 0.08) * 0.52, Math.sin(a + 0.08) * 0.52);
+    rayShapes.push(s);
+  }
+  const rays = new THREE.Mesh(new THREE.ShapeGeometry(rayShapes), new THREE.MeshBasicMaterial({ color: PALETTE.sun, transparent: true, opacity: 0.28, toneMapped: false }));
+  sunGroup.add(rays);
+  const sunGlow = glowDisc(PALETTE.sun, 1.7, 0.75);
+  sunGlow.position.z = 0.005;
+  sunGroup.add(sunGlow);
+  const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(0.25, 48), new THREE.MeshBasicMaterial({ color: 0xffb53d, toneMapped: false }));
+  sunDisc.position.z = 0.01;
+  sunGroup.add(sunDisc);
+
+  // Drifting clouds.
+  const cloud = (scale: number) => {
+    const g = new THREE.Group();
+    [[-0.13, 0, 0.1], [0, 0.04, 0.13], [0.13, 0, 0.09], [0.05, -0.03, 0.1]].forEach(([x, y, r]) => {
+      const c = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96, toneMapped: false }));
+      c.position.set(x, y, 0);
+      g.add(c);
+    });
+    g.scale.setScalar(scale);
+    scenery.add(g);
+    return g;
+  };
+  const clouds = [
+    { mesh: cloud(0.8), y: 0.62, z: -0.24, offset: -0.55, speed: 0.03 },
+    { mesh: cloud(0.55), y: 0.4, z: -0.23, offset: 0.9, speed: 0.022 },
+  ];
+  clouds.forEach((c) => (c.mesh.position.z = c.z));
+
+  // Mountains: polygons clipped to the lens circle, with snow on the peaks.
+  const ridgeShape = (fn: (x: number) => number) => {
     const s = new THREE.Shape();
     const N = 60;
     for (let i = 0; i <= N; i++) {
@@ -230,27 +281,80 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
       const a = -(Math.PI * i) / N;
       s.lineTo(R * Math.cos(a), R * Math.sin(a));
     }
-    const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.9 }));
-    m.position.z = z;
-    scenery.add(m);
+    return s;
   };
-  ridge((x) => -0.02 + 0.32 * Math.exp(-((x + 0.45) ** 2) / 0.08) + 0.22 * Math.exp(-((x - 0.55) ** 2) / 0.1), PALETTE.ridgeFar, -0.14);
-  ridge((x) => -0.22 + 0.26 * Math.exp(-((x + 0.2) ** 2) / 0.06) + 0.2 * Math.exp(-((x - 0.7) ** 2) / 0.07), PALETTE.ridgeMid, -0.06);
-  ridge((x) => -0.42 + 0.14 * Math.exp(-((x + 0.75) ** 2) / 0.05) + 0.12 * Math.exp(-((x - 0.25) ** 2) / 0.09), PALETTE.ridgeNear, 0.02);
-  const birds = [0, 1].map((i) => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.07, 0.03, 0, 0, 0, 0, 0, 0, 0, 0.07, 0.03, 0], 3));
-    const b = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: PALETTE.bird }));
-    b.position.set(-0.35 + i * 0.22, 0.45 - i * 0.08, 0.08);
+  const snowcap = (fn: (x: number) => number, x0: number, x1: number, depth: number) => {
+    const s = new THREE.Shape();
+    const N = 14;
+    for (let i = 0; i <= N; i++) {
+      const x = x0 + ((x1 - x0) * i) / N;
+      if (i) s.lineTo(x, fn(x));
+      else s.moveTo(x, fn(x));
+    }
+    for (let i = N; i >= 0; i--) {
+      const x = x0 + ((x1 - x0) * i) / N;
+      s.lineTo(x, fn(x) - depth * (i % 2 ? 0.55 : 1));
+    }
+    return new THREE.ShapeGeometry(s);
+  };
+  const far = (x: number) => -0.02 + 0.34 * Math.exp(-((x + 0.45) ** 2) / 0.07) + 0.22 * Math.exp(-((x - 0.58) ** 2) / 0.09);
+  const mid = (x: number) => -0.2 + 0.28 * Math.exp(-((x + 0.15) ** 2) / 0.05) + 0.18 * Math.exp(-((x - 0.72) ** 2) / 0.06);
+  const near = (x: number) => -0.44 + 0.12 * Math.exp(-((x + 0.78) ** 2) / 0.05) + 0.1 * Math.exp(-((x - 0.3) ** 2) / 0.08);
+  flat(new THREE.ShapeGeometry(ridgeShape(far)), 0xa9cff5, -0.18);
+  flat(snowcap(far, -0.62, -0.28, 0.09), 0xffffff, -0.175);
+  flat(snowcap(far, 0.44, 0.72, 0.06), 0xffffff, -0.175);
+  flat(new THREE.ShapeGeometry(ridgeShape(mid)), 0x5d9fe6, -0.1);
+  flat(snowcap(mid, -0.28, -0.02, 0.07), 0xffffff, -0.095);
+  flat(new THREE.ShapeGeometry(ridgeShape(near)), 0x2b78cf, -0.02);
+
+  // Birds (filled chevrons so they stay visible on small screens).
+  const birdShape = new THREE.Shape();
+  [[-0.1, 0.045], [0, 0], [0.1, 0.045], [0.1, 0.022], [0, -0.022], [-0.1, 0.022]].forEach(([x, y], i) => (i ? birdShape.lineTo(x, y) : birdShape.moveTo(x, y)));
+  const birdGeo = new THREE.ShapeGeometry(birdShape);
+  const birds = [0, 1, 2].map((i) => {
+    const b = new THREE.Mesh(birdGeo, new THREE.MeshBasicMaterial({ color: PALETTE.bird, toneMapped: false }));
+    b.scale.setScalar(1 - i * 0.18);
+    b.position.set(0, 0.52 - i * 0.07, 0.06 + i * 0.001);
     scenery.add(b);
     return b;
   });
 
-  // Aperture that opens to reveal the scene.
-  const irisMat = new THREE.MeshStandardMaterial({ color: PALETTE.iris, roughness: 0.4, metalness: 0.6, side: THREE.DoubleSide });
-  const iris = new THREE.Mesh(new THREE.RingGeometry(0.001, R + 0.02, 72), irisMat);
-  iris.position.z = 0.14;
-  scenery.add(iris);
+  // Aperture: overlapping silver blades that slide open like a real camera iris.
+  // Blades that move past the lens edge are hidden inside the camera body.
+  const BLADES = 7;
+  const bladeSpan = ((Math.PI * 2) / BLADES) * 1.45;
+  const blades = Array.from({ length: BLADES }, (_, k) => {
+    const a0 = (k / BLADES) * Math.PI * 2;
+    const s = new THREE.Shape();
+    s.moveTo(0, 0);
+    for (let i = 0; i <= 16; i++) {
+      const a = a0 + (bladeSpan * i) / 16;
+      s.lineTo(Math.cos(a) * (R + 0.08), Math.sin(a) * (R + 0.08));
+    }
+    const mesh = new THREE.Mesh(
+      new THREE.ShapeGeometry(s),
+      new THREE.MeshStandardMaterial({ color: k % 2 ? 0xc9d5e3 : 0xb7c6d8, metalness: 0.75, roughness: 0.32, side: THREE.DoubleSide }),
+    );
+    // Each blade collapses toward its own point on the rim, so it never leaves the lens.
+    const bis = a0 + bladeSpan / 2;
+    const rim = new THREE.Vector2(Math.cos(bis) * R, Math.sin(bis) * R);
+    mesh.position.set(-rim.x, -rim.y, 0);
+    const g = new THREE.Group();
+    g.add(mesh);
+    g.position.set(rim.x, rim.y, 0.12 + k * 0.003);
+    scenery.add(g);
+    return { group: g };
+  });
+  let apertureOpen = -1;
+  function setAperture(open: number) {
+    if (Math.abs(open - apertureOpen) < 1e-4) return;
+    apertureOpen = open;
+    for (const b of blades) {
+      b.group.scale.setScalar(Math.max(0.001, 1 - open));
+      b.group.rotation.z = open * 0.9;
+      b.group.visible = open < 0.999;
+    }
+  }
 
   // River ribbon: from the valley, out of the lens and over the camera body.
   const riverCurve = new THREE.CatmullRomCurve3(
@@ -312,15 +416,7 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
   shimmer.renderOrder = 3;
   pivot.add(shimmer);
 
-  // Glass dome, glint and shutter flash.
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(1.75, 64, 20, 0, Math.PI * 2, 0, 0.6),
-    new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.07, clearcoat: 1, envMapIntensity: 1.2, depthWrite: false }),
-  );
-  dome.rotation.x = Math.PI / 2;
-  dome.position.set(LENS.x, LENS.y, 0.66 - 1.75 * Math.cos(0.6) + 0.02);
-  dome.renderOrder = 4;
-  pivot.add(dome);
+  // Glass is suggested by a moving glint (a dome mesh showed a hard edge when the camera swayed).
   const glint = glowSprite(0xffffff, 0.7, 0);
   glint.renderOrder = 5;
   pivot.add(glint);
@@ -335,55 +431,57 @@ export function createCameraLogo(canvas: HTMLCanvasElement, opts: { preserveDraw
   shadow.scale.set(5.4, 1.1, 1);
   logo.add(shadow);
 
-  let irisRadius = -1;
-  function setIris(open: number) {
-    if (Math.abs(open - irisRadius) < 1e-4) return;
-    irisRadius = open;
-    iris.geometry.dispose();
-    iris.geometry = new THREE.RingGeometry(Math.max(0.001, open * (R + 0.02)), R + 0.03, 72);
-    iris.visible = open < 0.999;
-  }
+  /** Wraps x into [-span/2, span/2) so drifting elements loop across the lens. */
+  const wrap = (x: number, span: number) => ((((x + span / 2) % span) + span) % span) - span / 2;
 
+  // Intro (~1.9 s, short enough to finish on the splash screen):
+  //   0.00–0.60 camera swings in · 0.25–0.80 lens barrel slides out
+  //   0.55–1.15 aperture blades open · 0.85–1.60 sun rises, river flows out
+  //   1.55–1.90 shutter flash · then idle sway, clouds, birds and glints.
   function update(t: number, now: number) {
-    const a = seg(t, 0, 0.95);
+    const a = seg(t, 0, 0.6);
     const pop = easeOutBack(a);
     pivot.scale.setScalar(Math.max(0.001, 0.55 + 0.45 * pop));
-    const idle = seg(t, 3.2, 4.2);
+    const idle = seg(t, 1.8, 2.6);
     pivot.rotation.y = (1 - easeOutCubic(a)) * -1.25 + Math.sin(now * 0.55) * 0.22 * idle;
     pivot.rotation.x = 0.08 + Math.sin(now * 0.42) * 0.05 * idle;
     logo.position.y = 0.15 + Math.sin(now * 0.9) * 0.06 * idle + (1 - easeOutCubic(a)) * -0.4;
     shadow.material.opacity = 0.16 * a;
     shadow.scale.x = 5.4 - Math.sin(now * 0.9) * 0.25 * idle;
 
-    const b = easeOutBack(seg(t, 0.45, 1.25));
+    const b = easeOutBack(seg(t, 0.25, 0.8));
     barrelPivot.position.z = -0.45 * (1 - b);
     barrelPivot.rotation.z = (1 - b) * 1.2;
 
-    const ir = easeInOut(seg(t, 1.0, 1.85));
-    setIris(ir);
-    iris.rotation.z = ir * 1.6;
+    setAperture(easeInOut(seg(t, 0.55, 1.15)));
 
-    const s = easeOutCubic(seg(t, 1.4, 2.6));
-    sun.position.y = -0.45 + 0.6 * s;
-    sunGlow.position.y = sun.position.y;
-    sunGlow.material.opacity = 0.7 * s * (0.85 + 0.15 * Math.sin(now * 2));
+    const s = easeOutCubic(seg(t, 0.85, 1.6));
+    sunGroup.position.y = -0.3 + 0.5 * s;
+    rays.rotation.z = now * 0.15;
+    rays.material.opacity = 0.32 * s;
+    sunGlow.material.opacity = 0.75 * s * (0.85 + 0.15 * Math.sin(now * 2));
+
+    clouds.forEach((c) => {
+      c.mesh.position.x = wrap(now * c.speed + c.offset, 2.6);
+      c.mesh.position.y = c.y;
+    });
     birds.forEach((bd, i) => {
-      bd.visible = t > 1.8;
-      bd.position.x = -0.35 + i * 0.22 + ((now * 0.06 + i * 0.1) % 0.6) - 0.1;
-      bd.scale.y = 0.6 + 0.6 * Math.abs(Math.sin(now * 5 + i));
+      bd.visible = t > 1.0;
+      bd.position.x = wrap(now * 0.08 + i * 0.16 - 0.5, 1.5);
+      bd.scale.y = (1 - i * 0.18) * (0.55 + 0.6 * Math.abs(Math.sin(now * 5 + i)));
     });
 
-    const rv = easeInOut(seg(t, 1.6, 2.7));
+    const rv = easeInOut(seg(t, 0.9, 1.6));
     riverGeo.setDrawRange(0, Math.floor(RN * rv) * 6);
     shimmerMap.offset.y = -now * 0.35;
 
-    const f = seg(t, 2.7, 3.15);
-    flash.material.opacity = Math.sin(f * Math.PI);
-    flash.scale.setScalar(0.2 + 3.2 * Math.sin(f * Math.PI));
+    const f = seg(t, 1.55, 1.9);
+    flash.material.opacity = 0.85 * Math.sin(f * Math.PI);
+    flash.scale.setScalar(0.2 + 1.3 * Math.sin(f * Math.PI));
     const gw = seg((now % 4.5) / 4.5, 0, 0.25);
-    glint.material.opacity = t > 3 ? Math.sin(gw * Math.PI) * 0.9 : 0;
+    glint.material.opacity = t > 1.9 ? Math.sin(gw * Math.PI) * 0.8 : 0;
     glint.position.set(LENS.x - 0.6 + gw * 1.1, LENS.y + 0.55 - gw * 0.5, 0.75);
-    sweep.intensity = t > 3 ? 6 * Math.sin(gw * Math.PI) : 0;
+    sweep.intensity = t > 1.9 ? 6 * Math.sin(gw * Math.PI) : 0;
     sweep.position.set(-2.5 + gw * 5, 1.5, 2.2);
   }
 

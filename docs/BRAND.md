@@ -22,7 +22,7 @@ The original camera mark (camera body, round lens, mountains, sun, birds and a r
 
 | Where | What renders |
 |---|---|
-| Splash, welcome panel, login header | Animated 3D logo (`<Logo animated />`): it assembles, the aperture opens, the sun rises, the river flows out and the shutter flashes, then it sways gently. |
+| Splash, welcome panel, login header | Animated 3D logo (`<Logo animated />`), ~1.9 s intro: the camera swings in, the lens slides out, silver aperture blades retract to reveal a sunrise (snow-capped mountains, sun with turning rays, drifting clouds, birds), the river flows out of the lens and the shutter flashes; then it sways gently with a moving glint. |
 | Everywhere else (nav, sidebars, small sizes) | Still image `public/brand/logo-3d.png`, rendered from the same model. |
 | Browser tab / home screen | `src/app/icon.png` (favicon), `src/app/apple-icon.png`, `public/brand/icon-192.png`, `public/brand/icon-512.png`. |
 

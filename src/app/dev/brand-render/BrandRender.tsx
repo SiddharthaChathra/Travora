@@ -11,6 +11,7 @@ declare global {
      * `background: 'tile'` paints the app-icon tile behind it.
      */
     renderTravoraLogo?: (width: number, height: number, background?: 'none' | 'tile', padding?: number) => string;
+    renderTravoraFrame?: (t: number, width: number, height: number) => string;
   }
 }
 
@@ -67,6 +68,17 @@ export default function BrandRender() {
       g.imageSmoothingQuality = 'high';
       g.drawImage(raw, box.x, box.y, box.w, box.h, (width - dw) / 2, (height - dh) / 2, dw, dh);
       return out.toDataURL('image/png');
+    };
+    // Single animation frame at time t (seconds), for reviewing the intro.
+    window.renderTravoraFrame = (t, width, height) => {
+      const canvas = document.createElement('canvas');
+      const logo = createCameraLogo(canvas, { preserveDrawingBuffer: true });
+      logo.resize(width, height);
+      logo.update(t, t);
+      logo.render();
+      const url = canvas.toDataURL('image/png');
+      logo.dispose();
+      return url;
     };
     document.body.dataset.ready = 'true';
   }, []);
