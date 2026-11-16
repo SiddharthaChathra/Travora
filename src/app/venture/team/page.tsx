@@ -13,7 +13,7 @@ interface TeamMember {
 
 export default function VentureTeamPage() {
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('manager');
+  const [role, setRole] = useState<TeamMember['role']>('manager');
   const [team, setTeam] = useState<TeamMember[]>([
     { id: 'team-1', name: 'Alexander Smith', email: 'alex@grandplaza.com', role: 'owner', avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=80&auto=format&fit=crop&q=80' },
     { id: 'team-2', name: 'Sophia Miller', email: 'sophia@grandplaza.com', role: 'manager', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=80&auto=format&fit=crop&q=80' },
@@ -33,7 +33,7 @@ export default function VentureTeamPage() {
         id: `team-${Date.now()}`,
         name: email.split('@')[0],
         email: email.trim(),
-        role: role as any,
+        role,
         avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=80&auto=format&fit=crop&q=80'
       };
       setTeam([...team, newMember]);
@@ -141,7 +141,7 @@ export default function VentureTeamPage() {
                     { value: 'support', label: 'Support Staff', description: 'Can view calendar & reply to inquiries' }
                   ]}
                   selectedValue={role}
-                  onChange={setRole}
+                  onChange={(value) => setRole(value as TeamMember['role'])}
                   columns={1}
                 />
               </div>

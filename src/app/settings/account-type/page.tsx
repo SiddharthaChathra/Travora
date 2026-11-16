@@ -62,7 +62,7 @@ export default function AccountTypeToolsPage() {
           
           {savedAccounts.length === 0 && (
             <p style={{ fontSize: '13px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-              No additional accounts saved. Use "Add an Existing Account" below to add one.
+              No additional accounts saved. Use &quot;Add an Existing Account&quot; below to add one.
             </p>
           )}
 

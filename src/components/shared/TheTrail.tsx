@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
+import { createAudioContext } from '@/lib/browser';
+import { bookingsStore } from '@/lib/demo-data';
 
 // Types
 export interface TrailStop {
@@ -251,7 +253,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
     if (!ctx) return;
 
     let animationId: number;
-    let particles: Array<{ x: number; y: number; size: number; speed: number; opacity: number }> = [];
+    const particles: Array<{ x: number; y: number; size: number; speed: number; opacity: number }> = [];
 
     const resize = () => {
       canvas.width = canvas.parentElement?.clientWidth || 800;
@@ -310,7 +312,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 
-    let particles: Array<{
+    const particles: Array<{
       x: number;
       y: number;
       vx: number;
@@ -372,7 +374,8 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
     setActiveStop(null);
 
     try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const audioCtx = createAudioContext();
+      if (!audioCtx) return;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.connect(gain);
@@ -1184,8 +1187,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                               const price = activeStop.name.includes('Kyoto') ? 150 : activeStop.name.includes('Zermatt') ? 280 : activeStop.name.includes('Santorini') ? 340 : activeStop.name.includes('Petra') ? 190 : 120;
                               const hotel = activeStop.name.includes('Kyoto') ? 'Zen Garden Sanctuary Boutique Hotel' : activeStop.name.includes('Zermatt') ? 'Matterhorn Peak Grand Chalet & Spa' : activeStop.name.includes('Santorini') ? 'Caldera Cliffside Luxury Cave Suite' : activeStop.name.includes('Petra') ? 'Treasury View Heritage Hotel' : 'Venture Partner Luxury Eco Lodge';
                               const subtotal = price * 3;
-                              const currentBookings = JSON.parse(localStorage.getItem('traveholic_bookings') || '[]');
-                              currentBookings.push({
+                              bookingsStore.update(bookings => [...bookings, {
                                 id: 'book-trail-' + Date.now(),
                                 hotel: hotel,
                                 price: Number((subtotal * 1.1).toFixed(2)),
@@ -1193,8 +1195,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                                 commission: Number((subtotal * 0.05).toFixed(2)),
                                 date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
                                 guests: 2
-                              });
-                              localStorage.setItem('traveholic_bookings', JSON.stringify(currentBookings));
+                              }]);
                               setTrailBookingSuccess(activeStop.id);
                               triggerConfetti('#10b981');
                             }}
@@ -1327,7 +1328,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                   <select 
                     className="form-input" 
                     value={formCategory} 
-                    onChange={e => setFormCategory(e.target.value as any)}
+                    onChange={e => setFormCategory(e.target.value as typeof formCategory)}
                     style={{ background: 'rgba(19, 24, 35, 0.9)', color: 'var(--text-primary)', border: '1px solid rgba(255,255,255,0.08)' }}
                   >
                     <option value="Tropical">Tropical</option>
@@ -1495,7 +1496,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                   <select 
                     className="form-input" 
                     value={formCategory} 
-                    onChange={e => setFormCategory(e.target.value as any)}
+                    onChange={e => setFormCategory(e.target.value as typeof formCategory)}
                     style={{ background: 'rgba(19, 24, 35, 0.9)', color: 'var(--text-primary)', border: '1px solid rgba(255,255,255,0.08)' }}
                   >
                     <option value="Tropical">Tropical</option>

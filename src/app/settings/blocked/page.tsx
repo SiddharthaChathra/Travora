@@ -57,7 +57,7 @@ export default function BlockedAccountsPage() {
         
         {/* Info label */}
         <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.6', background: 'rgba(255,255,255,0.02)', padding: '14px', borderRadius: '10px', border: '1px solid var(--card-border)' }}>
-          You can block people anytime from their profiles. When you block someone, they won't be able to view your maps, stories, live streams, or send messages.
+          You can block people anytime from their profiles. When you block someone, they won&apos;t be able to view your maps, stories, live streams, or send messages.
         </p>
 
         {/* Blocked List */}

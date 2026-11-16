@@ -17,11 +17,12 @@ export default function VerifiedPage() {
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [agreeTerms, setAgreeTerms] = useState(false);
 
-  useEffect(() => {
-    if (user) {
-      setFullName(user.fullName || '');
-    }
-  }, [user]);
+  // Prefill when the signed-in account loads or changes.
+  const [formUserId, setFormUserId] = useState<string | undefined>(undefined);
+  if (user && user.id !== formUserId) {
+    setFormUserId(user.id);
+    setFullName(user.fullName || '');
+  }
 
   const steps = [
     { number: 1, label: 'Confirm Info' },

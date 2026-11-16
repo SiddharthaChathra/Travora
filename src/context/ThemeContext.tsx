@@ -1,6 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
+import { createLocalStore, RAW_STRING_CODEC } from '@/lib/local-store';
 
 type Theme = 'light' | 'dark';
 
@@ -11,31 +12,32 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
+/** The user's explicit choice; null means "follow the system setting". */
+const themeStore = createLocalStore<Theme | null>(
+  'travora_theme',
+  null,
+  (v): v is Theme | null => v === 'light' || v === 'dark' || v === null,
+  RAW_STRING_CODEC,
+);
+
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+const subscribeToSystemTheme = (onChange: () => void) => {
+  const query = window.matchMedia(DARK_QUERY);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+};
+const systemPrefersDark = () => window.matchMedia(DARK_QUERY).matches;
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>('light');
-  const [mounted, setMounted] = useState(false);
+  const chosen = themeStore.use();
+  const prefersDark = useSyncExternalStore(subscribeToSystemTheme, systemPrefersDark, () => false);
+  const theme: Theme = chosen ?? (prefersDark ? 'dark' : 'light');
 
   useEffect(() => {
-    // Read persisted theme or default to user preference
-    const savedTheme = localStorage.getItem('travora_theme') as Theme;
-    if (savedTheme) {
-      setTheme(savedTheme);
-      document.documentElement.setAttribute('data-theme', savedTheme);
-    } else {
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const initialTheme = prefersDark ? 'dark' : 'light';
-      setTheme(initialTheme);
-      document.documentElement.setAttribute('data-theme', initialTheme);
-    }
-    setMounted(true);
-  }, []);
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
 
-  const toggleTheme = () => {
-    const nextTheme = theme === 'light' ? 'dark' : 'light';
-    setTheme(nextTheme);
-    localStorage.setItem('travora_theme', nextTheme);
-    document.documentElement.setAttribute('data-theme', nextTheme);
-  };
+  const toggleTheme = () => themeStore.set(theme === 'light' ? 'dark' : 'light');
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>

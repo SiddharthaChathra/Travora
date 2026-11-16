@@ -126,6 +126,23 @@ export const createMessageSchema = z.object({
   text: trimmed(1000).min(1, 'Message cannot be empty.'),
 });
 
+export const uploadRequestSchema = z.object({
+  files: z
+    .array(
+      z.object({
+        name: trimmed(255).min(1),
+        size: z.number().int().positive(),
+        contentType: trimmed(100),
+      }),
+    )
+    .min(1, 'No files to upload.')
+    .max(10, 'Upload at most 10 files at a time.'),
+});
+
+export const uploadCompleteSchema = z.object({
+  paths: z.array(z.string().max(100)).min(1).max(10),
+});
+
 export const feedQuerySchema = z.object({
   cursor: z.string().datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),

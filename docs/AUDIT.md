@@ -10,9 +10,10 @@ Each item has an ID so fixes and tests can reference it.
 
 | Status | IDs |
 |---|---|
+| ✅ Fixed and tested (follow-up round) | BUG-08 (resumable direct-to-storage uploads; 6 MB video verified) · ARC-06 (ESLint **0 errors**, from 220; 189 warnings remain — unused variables and `<img>` hints) · OneDrive dev-cache corruption (Turbopack disk cache disabled inside OneDrive folders) · browser testing (Playwright suite, mobile + desktop) |
 | ✅ Fixed and tested | SEC-01, SEC-02, SEC-03, SEC-04, SEC-05, SEC-06, SEC-07, SEC-09, SEC-10, SEC-11, SEC-12, SEC-13, SEC-14 (headers; nonce CSP open), SEC-15, SEC-16, SEC-19 · BUG-01, BUG-02, BUG-03, BUG-04, BUG-05, BUG-06, BUG-07, BUG-10, BUG-11, BUG-12, BUG-16 · ARC-02, ARC-03, ARC-08 |
-| 🟡 Partly fixed | SEC-08 (images fully handled; large videos on Vercel and video metadata open) · SEC-17 (audit log done; 2FA, login alerts, session UI open) · BUG-08 (moved to Supabase Storage; signed direct uploads for large files open) · ARC-05 (stray files removed; `prompts/` kept) · ARC-06 (220 → 165 errors; all new code clean, rest is in `page.tsx` and legacy pages) |
-| ⏳ Open, planned in a later phase | SEC-20 (accepted: username availability must be shown at signup; rate-limited) · BUG-09 (AI planner phase) · BUG-13 (settings persistence) · BUG-14 (business rebuild) · BUG-15 (live streaming) · ARC-01, ARC-07, UX-01…UX-06 (page split + UI theme, after you pick a direction) |
+| 🟡 Partly fixed | SEC-08 (direct resumable uploads with server validation done; video metadata stripping open) · SEC-17 (audit log done; 2FA, login alerts, session UI open) · ARC-05 (stray files removed; `prompts/` kept) |
+| ⏳ Open, planned in a later phase | SEC-20 (accepted: username availability must be shown at signup; rate-limited) · BUG-09 (AI planner phase) · BUG-13 (settings persistence) · BUG-14 (business rebuild) · BUG-15 (live streaming) · ARC-01, ARC-07, UX-01…UX-07 (page split + UI theme, after you pick a direction) |
 | ✅ Resolved by owner decision | ARC-04 (coastal-erosion project removed from the repo; untracked leftovers incl. its `.env` moved to `../_removed_coastal_project_leftovers/`) · SEC-18 photos in `public/uploads/` kept by choice |
 
 How each fix works is in `docs/SECURITY.md`. Tests: `npm test` (unit) and `tests/e2e/api-smoke.mjs` (end to end).
@@ -86,6 +87,7 @@ How each fix works is in `docs/SECURITY.md`. Tests: `npm test` (unit) and `tests
 | UX-04 | Medium | **Accessibility.** 7 images are missing alt text, emoji are used as icons without labels, focus states are inconsistent, and colour contrast on the glass panels needs checking against WCAG AA. |
 | UX-05 | Medium | **No loading states.** There are no skeleton loaders, and empty or error states fall back silently to mock data, so users can't tell real content from fake. |
 | UX-06 | Low | **Typography and spacing are inconsistent** because there's no type scale. |
+| UX-07 | High | **The logged-in home screen is broken on phones.** Seen in real-browser screenshots (390 px wide): the desktop two-column layout is squeezed, leaving an empty left column and a narrow feed. Fix with the mobile-first layout in the UI phase. |
 
 ## E. Fix plan (order)
 

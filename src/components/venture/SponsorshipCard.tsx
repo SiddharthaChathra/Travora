@@ -42,7 +42,7 @@ export default function SponsorshipCard({
   const rotate = useTransform(x, [-200, 200], [-30, 30]);
   const opacity = useTransform(x, [-200, -150, 0, 150, 200], [0.5, 1, 1, 1, 0.5]);
 
-  const handleDragEnd = (event: any, info: PanInfo) => {
+  const handleDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     if (!traveler) return;
     const swipeThreshold = 120;
     if (info.offset.x > swipeThreshold) {

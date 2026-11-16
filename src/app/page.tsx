@@ -6,6 +6,9 @@ import Logo from '@/components/Logo';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api-client';
+import { uploadMedia } from '@/lib/upload-client';
+import { createAudioContext } from '@/lib/browser';
+import { plannedTripsStore } from '@/lib/planned-trips';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import MapLoader from '@/components/shared/MapLoader';
@@ -17,6 +20,126 @@ const InteractiveMap = dynamic(() => import('@/components/shared/InteractiveMap'
   loading: () => <MapLoader />
 });
 
+/** Another traveller's profile shown from a reel or mention (sample data until profiles load from the API). */
+interface ProfileOwner {
+  username: string;
+  fullName: string;
+  avatarUrl: string | null;
+  bio: string;
+  followersCount: string;
+  followingCount: string;
+  postsCount: string;
+  countriesCount: string;
+  badgesCount: string;
+}
+
+/** One story in the tray/viewer (flattened from the grouped /api/stories response). */
+interface StoryItem {
+  id: string;
+  username: string;
+  avatar: string;
+  image: string;
+  caption: string;
+  viewed: boolean;
+  isLive: boolean;
+}
+
+interface NotificationItem {
+  id: string;
+  username: string;
+  avatar: string;
+  type: string;
+  text: string;
+  time: string;
+}
+
+interface SuggestedPerson {
+  id: string;
+  name: string;
+  username: string;
+  bio: string;
+  avatar: string;
+  mutualAvatar: string;
+  mutualText: string;
+  isOpenToWork: boolean;
+  verified: boolean;
+  linkedin: boolean;
+  connected: boolean;
+}
+
+// framer-motion cubic-bezier easing (ease-out-expo).
+const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
+
+// Randomness for visual effects. Call only from event handlers, timers and
+// effects — never during render, or every re-render would change the output.
+const randomBetween = (min: number, max: number) => min + Math.random() * (max - min);
+const pickRandom = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
+const uniqueNumericId = () => Date.now() + Math.random();
+
+interface ConfettiParticle {
+  id: number;
+  color: string;
+  size: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+}
+
+const CONFETTI_COLORS = ['#f59e0b', '#3b82f6', '#10b981', '#a855f7', '#f43f5e', '#06b6d4'];
+
+function makeConfetti(): ConfettiParticle[] {
+  return Array.from({ length: 60 }, (_, i) => ({
+    id: Date.now() + i,
+    color: pickRandom(CONFETTI_COLORS),
+    size: randomBetween(6, 12),
+    x: 50 + randomBetween(-5, 5), // center-ish horizontally
+    y: 40 + randomBetween(-5, 5), // middle-ish vertically
+    vx: randomBetween(-6, 6),
+    vy: randomBetween(-11.2, 2.8) - 4
+  }));
+}
+
+/** Opening chat lines shown when a viewer joins a (sample) live stream. */
+const INITIAL_LIVE_CHATS = [
+  { id: 'chat-1', user: 'backpacker_alex', text: 'This stream is absolutely insane! 😍', avatarColor: '#ec4899', isVerified: true },
+  { id: 'chat-2', user: 'wanderlust_jen', text: 'So clean! Adds to my bucket list.', avatarColor: '#8b5cf6' },
+  { id: 'chat-3', user: 'nature_seeker', text: 'Woooooah! 🏔️', avatarColor: '#14b8a6' },
+  { id: 'chat-4', user: 'explorer_sam', text: 'Stunning sunset quality!', avatarColor: '#f59e0b', isVerified: true }
+];
+
+/** Mirrors the server's password rules (src/lib/validations.ts). */
+const checkPassword = (val: string) => ({
+  length: val.length >= 8,
+  uppercase: /[A-Z]/.test(val),
+  lowercase: /[a-z]/.test(val),
+  number: /[0-9]/.test(val),
+  special: /[^A-Za-z0-9]/.test(val)
+});
+
+function PasswordChecklist({ pwd }: { pwd: string }) {
+  if (!pwd) return null;
+  const checks = checkPassword(pwd);
+  if (Object.values(checks).every(Boolean)) return null;
+
+  return (
+    <ul style={{ fontSize: '11px', color: 'var(--accent-red)', marginTop: '8px', paddingLeft: '16px', lineHeight: '1.6', fontWeight: 500 }}>
+      {!checks.length && <li>At least 8 characters</li>}
+      {!checks.uppercase && <li>One uppercase letter</li>}
+      {!checks.lowercase && <li>One lowercase letter</li>}
+      {!checks.number && <li>One number</li>}
+      {!checks.special && <li>One special character</li>}
+    </ul>
+  );
+}
+
+interface StoryHighlight {
+  id: string;
+  title: string;
+  cover: string;
+  stories: { img: string; caption: string }[];
+}
+
 interface HighlightStoryModalProps {
   selectedHighlight: string;
   setSelectedHighlight: (id: string | null) => void;
@@ -25,8 +148,8 @@ interface HighlightStoryModalProps {
   storyTimerProgress: number;
   storyImageLoaded: boolean;
   setStoryImageLoaded: (loaded: boolean) => void;
-  highlights: any[];
-  user: any;
+  highlights: StoryHighlight[];
+  user: { username: string };
   renderAvatar: (username: string, size?: number) => React.ReactNode;
 }
 
@@ -66,7 +189,7 @@ function HighlightStoryModal({
 
         {/* Progress Segment indicators */}
         <div className="story-progress-segments-bar">
-          {hl.stories.map((s: any, idx: number) => {
+          {hl.stories.map((s, idx) => {
             const isCompleted = idx < activeStoryIdx;
             const isActive = idx === activeStoryIdx;
             const fillWidth = isCompleted ? '100%' : isActive ? `${storyTimerProgress}%` : '0%';
@@ -227,10 +350,10 @@ const shareDropdownVariants = {
     y: 10,
     filter: 'blur(4px)',
     transition: {
-      height: { duration: 0.25, ease: [0.16, 1, 0.3, 1] as any },
+      height: { duration: 0.25, ease: EASE_OUT_EXPO },
       opacity: { duration: 0.15 },
-      scale: { duration: 0.25, ease: [0.16, 1, 0.3, 1] as any },
-      y: { duration: 0.25, ease: [0.16, 1, 0.3, 1] as any },
+      scale: { duration: 0.25, ease: EASE_OUT_EXPO },
+      y: { duration: 0.25, ease: EASE_OUT_EXPO },
       filter: { duration: 0.15 }
     }
   },
@@ -247,10 +370,10 @@ const shareDropdownVariants = {
       '0 4px 16px rgba(0, 0, 0, 0.15)'
     ],
     transition: {
-      height: { duration: 0.3, ease: [0.16, 1, 0.3, 1] as any },
+      height: { duration: 0.3, ease: EASE_OUT_EXPO },
       opacity: { duration: 0.2 },
-      scale: { duration: 0.3, ease: [0.16, 1, 0.3, 1] as any },
-      y: { duration: 0.3, ease: [0.16, 1, 0.3, 1] as any },
+      scale: { duration: 0.3, ease: EASE_OUT_EXPO },
+      y: { duration: 0.3, ease: EASE_OUT_EXPO },
       filter: { duration: 0.2 },
       borderColor: { duration: 0.8, times: [0, 0.4, 1] },
       boxShadow: { duration: 0.8, times: [0, 0.5, 1] }
@@ -286,6 +409,10 @@ const requestButtonsVariants = {
   expanded: { opacity: 1, scale: 1, transition: { duration: 0.25, delay: 0.1 } }
 };
 
+type Tab = 'home' | 'reels' | 'search' | 'create' | 'messages' | 'profile' | 'live' | 'live-studio' | 'live-dashboard';
+const URL_TABS: readonly Tab[] = ['home', 'reels', 'search', 'create', 'messages', 'profile', 'live'];
+
+
 const stripEmojis = (str: string): string => {
   if (!str) return '';
   return str
@@ -301,15 +428,6 @@ export default function Home() {
 
   const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const [showAddAccount, setShowAddAccount] = useState(searchParams?.get('action') === 'add_account');
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get('tab');
-      if (tab && ['home', 'reels', 'search', 'create', 'messages', 'profile', 'live'].includes(tab)) {
-        setActiveTab(tab as any);
-      }
-    }
-  }, []);
 
 
   useEffect(() => {
@@ -661,29 +779,16 @@ export default function Home() {
   // ==========================================
   // Premium Social Feed States
   // ==========================================
-  const [activeTab, setActiveTab] = useState<'home' | 'reels' | 'search' | 'create' | 'messages' | 'profile' | 'live' | 'live-studio' | 'live-dashboard'>('home');
-  const [plannedTrips, setPlannedTrips] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = JSON.parse(localStorage.getItem('traveholic_planned_trips') || '[]');
-        setPlannedTrips(stored);
-      } catch (e) {
-        console.error(e);
-      }
-    }
-  }, [activeTab]);
+  // Deep links like /?tab=profile (used after saving a trip) choose the starting tab.
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    const tab = searchParams?.get('tab');
+    return URL_TABS.find((t) => t === tab) ?? 'home';
+  });
+  const plannedTrips = plannedTripsStore.use();
 
   const deletePlannedTrip = (tripId: string) => {
-    try {
-      const updated = plannedTrips.filter(trip => trip.id !== tripId);
-      setPlannedTrips(updated);
-      localStorage.setItem('traveholic_planned_trips', JSON.stringify(updated));
-      showToast('Trip plan deleted successfully');
-    } catch (e) {
-      console.error(e);
-    }
+    plannedTripsStore.update(trips => trips.filter(trip => trip.id !== tripId));
+    showToast('Trip plan deleted successfully');
   };
 
   // Map interaction states
@@ -794,7 +899,7 @@ export default function Home() {
   const [liveCoppaToggle, setLiveCoppaToggle] = useState(false);
 
   // Travora Live player modal states & chat simulation ticker
-  const [viewerLiveStream, setViewerLiveStream] = useState<any | null>(null);
+  const [viewerLiveStream, setViewerLiveStream] = useState<(typeof activeStreams)[number] | null>(null);
   const [viewerChatMessages, setViewerChatMessages] = useState<Array<{ id: string; user: string; text: string; isVerified?: boolean; avatarColor: string }>>([]);
   const [viewerChatMessageInput, setViewerChatMessageInput] = useState('');
 
@@ -815,10 +920,11 @@ export default function Home() {
   const [showPlayerControls, setShowPlayerControls] = useState(true);
   const [isLiveEdge, setIsLiveEdge] = useState(true);
   const [playbackTime, setPlaybackTime] = useState(100);
+  const [videoDuration, setVideoDuration] = useState(102);
 
   // Heart reactions states
-  const [localHearts, setLocalHearts] = useState<Array<{ id: number; x: number; y: number; color: string }>>([]);
-  const [otherHearts, setOtherHearts] = useState<Array<{ id: number; x: number; color: string }>>([]);
+  const [localHearts, setLocalHearts] = useState<Array<{ id: number; x: number; y: number; color: string; drift: number }>>([]);
+  const [otherHearts, setOtherHearts] = useState<Array<{ id: number; x: number; color: string; wobble: number }>>([]);
   const [reactionCount, setReactionCount] = useState(1420);
 
   // Chat Panel collapsible state
@@ -828,10 +934,10 @@ export default function Home() {
   const [isCaptionsEnabled, setIsCaptionsEnabled] = useState(false);
   const [activeCaption, setActiveCaption] = useState("Welcome to the adventure! Let me know if you can hear me. 🏔️✈️");
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [selectedBookingListing, setSelectedBookingListing] = useState<any | null>(null);
+  const [selectedBookingListing, setSelectedBookingListing] = useState<(typeof travelVentureListings)[number] | null>(null);
   const [showBookingSuccess, setShowBookingSuccess] = useState(false);
   const [bookingDates, setBookingDates] = useState({ checkIn: '2026-07-20', checkOut: '2026-07-23' });
-  const [selectedExploreDestination, setSelectedExploreDestination] = useState<any | null>(null);
+  const [selectedExploreDestination, setSelectedExploreDestination] = useState<(typeof baseDestinations)[number] | null>(null);
   const [showLiveFeaturedStay, setShowLiveFeaturedStay] = useState(true);
   const [deletingTripId, setDeletingTripId] = useState<string | null>(null);
 
@@ -854,20 +960,6 @@ export default function Home() {
     }
   };
 
-  // Reset controls when switching streams
-  useEffect(() => {
-    if (viewerLiveStream) {
-      setIsVideoPlaying(true);
-      setIsLiveEdge(true);
-      setPlaybackTime(100);
-      setShowPlayerControls(true);
-      setIsChatPanelOpen(true);
-      setIsCaptionsEnabled(false);
-      setActiveCaption("Welcome to the adventure! Let me know if you can hear me. 🏔️✈️");
-      setReactionCount(1420 + Math.floor(Math.random() * 200));
-      setShowLiveFeaturedStay(true);
-    }
-  }, [viewerLiveStream]);
 
   // Synchronize playback play/pause state
   const togglePlayPause = () => {
@@ -903,6 +995,7 @@ export default function Home() {
     if (!viewerVideoRef.current) return;
     const current = viewerVideoRef.current.currentTime;
     const duration = viewerVideoRef.current.duration || 1;
+    setVideoDuration(viewerVideoRef.current.duration || 102);
     if (!isLiveEdge) {
       setPlaybackTime((current / duration) * 100);
     }
@@ -911,35 +1004,32 @@ export default function Home() {
   // Format seek-back time or current time offset
   const formatOffset = () => {
     if (isLiveEdge) return '01:42:08';
-    if (!viewerVideoRef.current) return '00:00';
-    const duration = viewerVideoRef.current.duration || 102;
-    const current = viewerVideoRef.current.currentTime;
-    const diff = duration - current;
+    // From state, not the video ref: refs aren't read during render.
+    const diff = videoDuration * (1 - playbackTime / 100);
     const minutes = Math.floor(diff / 60);
     const seconds = Math.floor(diff % 60);
     return `-${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   };
 
   // Spawn local heart on video container click
+  /** Floats a heart up from (x, y) in the player; it removes itself after 1.5s. */
+  const spawnLocalHeart = (x: number, y: number) => {
+    const heartId = uniqueNumericId();
+    const color = pickRandom(['#ec4899', '#f43f5e', '#ef4444', '#a855f7', '#3b82f6']);
+    setLocalHearts(prev => [...prev, { id: heartId, x, y, color, drift: randomBetween(-20, 20) }]);
+    setTimeout(() => {
+      setLocalHearts(prev => prev.filter(h => h.id !== heartId));
+    }, 1500);
+  };
+
   const handleVideoClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('input')) {
       return;
     }
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
-    const colors = ['#ec4899', '#f43f5e', '#ef4444', '#a855f7', '#3b82f6'];
-    const randomColor = colors[Math.floor(Math.random() * colors.length)];
-
-    const heartId = Date.now() + Math.random();
-    setLocalHearts(prev => [...prev, { id: heartId, x, y, color: randomColor }]);
+    spawnLocalHeart(e.clientX - rect.left, e.clientY - rect.top);
     setReactionCount(prev => prev + 1);
     playUISound('tap');
-
-    setTimeout(() => {
-      setLocalHearts(prev => prev.filter(h => h.id !== heartId));
-    }, 1500);
   };
 
   // Periodic automatic stream reactions from other users
@@ -951,7 +1041,7 @@ export default function Home() {
         const randomColor = colors[Math.floor(Math.random() * colors.length)];
         const heartId = Date.now() + Math.random();
         const x = 70 + Math.random() * 20;
-        setOtherHearts(prev => [...prev, { id: heartId, x, color: randomColor }]);
+        setOtherHearts(prev => [...prev, { id: heartId, x, color: randomColor, wobble: randomBetween(-5, 5) }]);
         setReactionCount(prev => prev + 1);
         setTimeout(() => {
           setOtherHearts(prev => prev.filter(h => h.id !== heartId));
@@ -1003,18 +1093,7 @@ export default function Home() {
   }, [viewerChatMessages, isAutoScrollActive]);
 
   useEffect(() => {
-    if (!viewerLiveStream) {
-      setViewerChatMessages([]);
-      return;
-    }
-
-    const initialChats = [
-      { id: 'chat-1', user: 'backpacker_alex', text: 'This stream is absolutely insane! 😍', avatarColor: '#ec4899', isVerified: true },
-      { id: 'chat-2', user: 'wanderlust_jen', text: 'So clean! Adds to my bucket list.', avatarColor: '#8b5cf6' },
-      { id: 'chat-3', user: 'nature_seeker', text: 'Woooooah! 🏔️', avatarColor: '#14b8a6' },
-      { id: 'chat-4', user: 'explorer_sam', text: 'Stunning sunset quality!', avatarColor: '#f59e0b', isVerified: true }
-    ];
-    setViewerChatMessages(initialChats);
+    if (!viewerLiveStream) return;
 
     const mockUserComments = [
       'Is the temperature cold right now? ❄️',
@@ -1040,7 +1119,7 @@ export default function Home() {
       const randomComment = mockUserComments[Math.floor(Math.random() * mockUserComments.length)];
       const randomUser = mockUsers[Math.floor(Math.random() * mockUsers.length)];
 
-      setViewerChatMessages((prev: any[]) => [
+      setViewerChatMessages((prev) => [
         ...prev,
         {
           id: `chat-${Date.now()}`,
@@ -1068,12 +1147,25 @@ export default function Home() {
     };
   }, []);
 
-  // Reset share screen view when dropdown closes
-  useEffect(() => {
-    if (!showShareDropdown) {
-      setShareScreen('main');
-    }
-  }, [showShareDropdown]);
+  // Opening a stream resets the player and seeds the chat (sample data until live streaming is built).
+  const openLiveStream = (stream: (typeof activeStreams)[number]) => {
+    setViewerLiveStream(stream);
+    setIsVideoPlaying(true);
+    setIsLiveEdge(true);
+    setPlaybackTime(100);
+    setShowPlayerControls(true);
+    setIsChatPanelOpen(true);
+    setIsCaptionsEnabled(false);
+    setActiveCaption("Welcome to the adventure! Let me know if you can hear me. 🏔️✈️");
+    setReactionCount(1420 + Math.floor(randomBetween(0, 200)));
+    setShowLiveFeaturedStay(true);
+    setViewerChatMessages(INITIAL_LIVE_CHATS);
+  };
+
+  // A closed share dropdown always reopens on its main screen.
+  if (!showShareDropdown && shareScreen !== 'main') {
+    setShareScreen('main');
+  }
 
   // Live Stream Dashboard States
   const [streamStatus, setStreamStatus] = useState<'idle' | 'connecting' | 'live' | 'nodata'>('idle');
@@ -1137,7 +1229,8 @@ export default function Home() {
         pipVideoRef.current.play().catch(err => console.log("PiP Video playback interrupted", err));
       }
     }
-  }, [liveMediaStream, liveVideoRef.current, pipVideoRef.current]);
+    // Re-bind when the stream changes or when the video elements (re)mount with the live views.
+  }, [liveMediaStream, streamStatus, activeTab]);
   const [miniSlideActive, setMiniSlideActive] = useState(false);
   const [miniActiveChatBuddy, setMiniActiveChatBuddy] = useState<string | null>(null);
   const [miniChatInput, setMiniChatInput] = useState('');
@@ -1517,7 +1610,7 @@ export default function Home() {
   const [feedCursor, setFeedCursor] = useState<string | null>(null);
 
   // Stories list state
-  const [stories, setStories] = useState<any[]>([]);
+  const [stories, setStories] = useState<StoryItem[]>([]);
 
   // Fetch stories (grouped per author by the API; the tray and viewer use one flat item per story)
   useEffect(() => {
@@ -1546,7 +1639,7 @@ export default function Home() {
 
   // Notifications State
   const [showNotifications, setShowNotifications] = useState(false);
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   // Fetch notifications
@@ -1573,8 +1666,8 @@ export default function Home() {
 
   // AI Chatbot States
   const [aiChatOpen, setAiChatOpen] = useState(false);
-  const [aiChatMessages, setAiChatMessages] = useState([
-    { sender: 'ai', text: 'Hi! I’m your Travora AI assistant. Ask me anything about itineraries, local tips, or travel recommendations!' }
+  const [aiChatMessages, setAiChatMessages] = useState<{ sender: 'ai' | 'user'; text: string; listingId?: string; destination?: string }[]>([
+    { sender: 'ai', text:'Hi! I’m your Travora AI assistant. Ask me anything about itineraries, local tips, or travel recommendations!' }
   ]);
   const [aiInput, setAiInput] = useState('');
   const [aiTyping, setAiTyping] = useState(false);
@@ -1713,23 +1806,12 @@ export default function Home() {
     savedByMe: boolean;
   };
 
+  /** Fetches a feed page (no state changes; callers apply the result). */
   const fetchAndMapFeed = async (cursor: string | null = null) => {
     const { ok, data } = await apiFetch<{ feed: ApiFeedPost[]; nextCursor: string | null }>(
       cursor ? `/api/feed?cursor=${encodeURIComponent(cursor)}` : '/api/feed'
     );
-    if (!ok) return { mapped: [] as Post[], nextCursor: null };
-
-    // Server is the source of truth for what the viewer has liked/saved.
-    setLikedPosts(prev => {
-      const next = new Set(prev);
-      data.feed.forEach(p => (p.likedByMe ? next.add(p.id) : next.delete(p.id)));
-      return next;
-    });
-    setSavedPosts(prev => {
-      const next = new Set(prev);
-      data.feed.forEach(p => (p.savedByMe ? next.add(p.id) : next.delete(p.id)));
-      return next;
-    });
+    if (!ok) return { mapped: [] as Post[], nextCursor: null, raw: [] as ApiFeedPost[] };
 
     const mapped: Post[] = data.feed.map(post => ({
       id: post.id,
@@ -1742,12 +1824,27 @@ export default function Home() {
       likesCount: post.likes,
       comments: []
     }));
-    return { mapped, nextCursor: data.nextCursor };
+    return { mapped, nextCursor: data.nextCursor, raw: data.feed };
+  };
+
+  /** The server is the source of truth for what the viewer has liked/saved. */
+  const applyViewerFlags = (feed: ApiFeedPost[]) => {
+    setLikedPosts(prev => {
+      const next = new Set(prev);
+      feed.forEach(p => (p.likedByMe ? next.add(p.id) : next.delete(p.id)));
+      return next;
+    });
+    setSavedPosts(prev => {
+      const next = new Set(prev);
+      feed.forEach(p => (p.savedByMe ? next.add(p.id) : next.delete(p.id)));
+      return next;
+    });
   };
 
   // Fetch social feed posts on load and whenever the active account changes
   useEffect(() => {
-    fetchAndMapFeed().then(({ mapped, nextCursor }) => {
+    fetchAndMapFeed().then(({ mapped, nextCursor, raw }) => {
+      applyViewerFlags(raw);
       setPosts(mapped);
       setFeedCursor(nextCursor);
     });
@@ -2090,7 +2187,7 @@ export default function Home() {
   const [isHeroHovered, setIsHeroHovered] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showSuggestedModal, setShowSuggestedModal] = useState(false);
-  const [suggestedPeople, setSuggestedPeople] = useState<any[]>([]);
+  const [suggestedPeople, setSuggestedPeople] = useState<SuggestedPerson[]>([]);
 
   // Fetch dynamic user suggestions
   useEffect(() => {
@@ -2136,13 +2233,13 @@ export default function Home() {
   const [viewCounts, setViewCounts] = useState<Record<string, number>>({});
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
 
-  const showToast = (message: string) => {
+  function showToast(message: string) {
     const id = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     setToasts(prev => [...prev, { id, message }]);
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
     }, 2800);
-  };
+  }
 
   const handleFeedCarouselLeft = (postId: string, maxLen: number) => {
     setPostCarouselIndices(prev => {
@@ -2181,20 +2278,20 @@ export default function Home() {
   useEffect(() => {
     if (activeTab === 'home') {
       vlogs.forEach((v) => {
-        let targetViews = parseFloat(v.views.replace('K views', '')) * 1000 || 42800;
-        let targetLikes = v.likes || 1254;
+        const targetViews = parseFloat(v.views.replace('K views', '')) * 1000 || 42800;
+        const targetLikes = v.likes || 1254;
 
-        let viewsStart = Math.floor(targetViews * 0.75);
-        let likesStart = Math.floor(targetLikes * 0.75);
+        const viewsStart = Math.floor(targetViews * 0.75);
+        const likesStart = Math.floor(targetLikes * 0.75);
 
         setViewCounts(prev => ({ ...prev, [v.id]: viewsStart }));
         setLikeCounts(prev => ({ ...prev, [v.id]: likesStart }));
 
-        let vStep = Math.ceil((targetViews - viewsStart) / 10);
-        let lStep = Math.ceil((targetLikes - likesStart) / 10);
+        const vStep = Math.ceil((targetViews - viewsStart) / 10);
+        const lStep = Math.ceil((targetLikes - likesStart) / 10);
 
         let count = 0;
-        let interval = setInterval(() => {
+        const interval = setInterval(() => {
           count++;
           setViewCounts(prev => {
             const cur = prev[v.id] || viewsStart;
@@ -2216,14 +2313,20 @@ export default function Home() {
     }
   }, [activeTab]);
 
+  // Entering the live dashboard starts its simulated stats from fresh values.
+  const [statsTab, setStatsTab] = useState(activeTab);
+  if (activeTab !== statsTab) {
+    setStatsTab(activeTab);
+    if (activeTab === 'live-dashboard') {
+      setDashboardViewers(840);
+      setDashboardLikes(1220);
+      setDashboardChatRate(12);
+    }
+  }
+
   // Simulated stats tick updates for live stream dashboard
   useEffect(() => {
     if (activeTab !== 'live-dashboard') return;
-
-    // Set initial values
-    setDashboardViewers(840);
-    setDashboardLikes(1220);
-    setDashboardChatRate(12);
 
     const interval = setInterval(() => {
       setDashboardViewers(prev => {
@@ -2266,9 +2369,8 @@ export default function Home() {
   const playUISound = (type: 'tap' | 'open' | 'click' | 'hover') => {
     if (!soundEnabled) return;
     try {
-      const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      const ctx = createAudioContext();
+      if (!ctx) return;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.connect(gain);
@@ -2420,7 +2522,7 @@ export default function Home() {
   const [isDragOver, setIsDragOver] = useState(false);
   const [publishStatus, setPublishStatus] = useState<'idle' | 'loading' | 'success'>('idle');
   const [previewPulse, setPreviewPulse] = useState(false);
-  const [likeParticles, setLikeParticles] = useState<{ id: number; x: number; y: number }[]>([]);
+  const [likeParticles, setLikeParticles] = useState<{ id: number; x: number; y: number; distance: number }[]>([]);
 
   const goToStep = (step: 1 | 2 | 3 | 4) => {
     setIsStepChanging(true);
@@ -2430,12 +2532,18 @@ export default function Home() {
     }, 220);
   };
 
-  useEffect(() => {
-    if (activeTab !== 'create') return;
+  // Pulse the live preview whenever the draft changes on the create screen.
+  const previewSignature = JSON.stringify([postTitle, newPostLocation, newPostCaption, postImages]);
+  const [pulsedFor, setPulsedFor] = useState(previewSignature);
+  if (activeTab === 'create' && previewSignature !== pulsedFor) {
+    setPulsedFor(previewSignature);
     setPreviewPulse(true);
+  }
+  useEffect(() => {
+    if (!previewPulse) return;
     const timer = setTimeout(() => setPreviewPulse(false), 650);
     return () => clearTimeout(timer);
-  }, [postTitle, newPostLocation, newPostCaption, postImages, activeTab]);
+  }, [previewPulse]);
 
   const triggerDoubleTapParticles = (e: React.MouseEvent) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -2445,16 +2553,24 @@ export default function Home() {
       id: Date.now() + i,
       x,
       y,
+      distance: randomBetween(45, 60),
     }));
     setLikeParticles(newParticles);
     setTimeout(() => setLikeParticles([]), 700);
   };
 
+  // Each newly shown story starts its progress bar from zero.
+  const storyProgressKey = `${showStoryViewer}|${activeStoryIndex}`;
+  const [progressFor, setProgressFor] = useState(storyProgressKey);
+  if (storyProgressKey !== progressFor) {
+    setProgressFor(storyProgressKey);
+    setStoryProgress(0);
+  }
+
   // Story progression effect
   useEffect(() => {
     let interval: NodeJS.Timeout;
     if (showStoryViewer) {
-      setStoryProgress(0);
       interval = setInterval(() => {
         setStoryProgress((prev) => {
           if (prev >= 100) {
@@ -2806,21 +2922,13 @@ export default function Home() {
   const handleMediaUpload = async (files: File[]) => {
     if (files.length === 0) return;
 
-    // Create FormData with files
-    const formData = new FormData();
-    files.forEach(file => {
-      formData.append('media', file);
-    });
-
-    const { ok, data } = await apiFetch<{ media: { url: string; type: 'image' | 'video'; size: number; width?: number; height?: number }[] }>(
-      '/api/upload',
-      { method: 'POST', body: formData }
-    );
-    if (!ok) {
-      showToast(data.message || 'Upload failed. Please try again.');
+    showToast('Uploading…');
+    const result = await uploadMedia(files);
+    if (!result.ok) {
+      showToast(result.message);
       return;
     }
-    data.media.forEach((uploaded, i) => {
+    result.media.forEach((uploaded, i) => {
       setMediaLibrary(prev => [{
         id: `lib-${Date.now()}-${i}`,
         url: uploaded.url,
@@ -2830,7 +2938,7 @@ export default function Home() {
       }, ...prev]);
       setPostImages(prev => [...prev, uploaded.url]);
     });
-    setUploadedMediaTypes(prev => ({ ...prev, ...Object.fromEntries(data.media.map(m => [m.url, m.type])) }));
+    setUploadedMediaTypes(prev => ({ ...prev, ...Object.fromEntries(result.media.map(m => [m.url, m.type])) }));
     showToast('Media uploaded successfully! ✨');
   };
 
@@ -2882,21 +2990,21 @@ export default function Home() {
   // --- PROFILE DASHBOARD REDESIGN STATES ---
   const [profileTab, setProfileTab] = useState<'posts' | 'saved' | 'milestones' | 'trail'>('posts');
   const [selectedHighlight, setSelectedHighlight] = useState<string | null>(null);
-  const [selectedMilestone, setSelectedMilestone] = useState<any>(null);
+  const [selectedMilestone, setSelectedMilestone] = useState<(typeof milestones)[number] | null>(null);
   const [editFullName, setEditFullName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editBio, setEditBio] = useState('Exploring the globe one country at a time | Mountain climber & Coffee lover | Vlogging my journeys.');
   const [editWebsite, setEditWebsite] = useState('travora.com/shashank');
 
-  // Sync user details to edit inputs when user is loaded
-  useEffect(() => {
-    if (user) {
-      setEditFullName(user.fullName || '');
-      setEditUsername(user.username || '');
-      setEditEmail(user.email || '');
-    }
-  }, [user]);
+  // Refill the edit inputs when the signed-in account loads or changes.
+  const [editFormUserId, setEditFormUserId] = useState<string | undefined>(undefined);
+  if (user && user.id !== editFormUserId) {
+    setEditFormUserId(user.id);
+    setEditFullName(user.fullName || '');
+    setEditUsername(user.username || '');
+    setEditEmail(user.email || '');
+  }
 
   // Mock User Posts dataset (Polaroid travel postcards)
   const [userPosts, setUserPosts] = useState([
@@ -3049,7 +3157,7 @@ export default function Home() {
   const [soundMuted, setSoundMuted] = useState(false);
 
   // Premium Profile Header States
-  const [profileOwnerUser, setProfileOwnerUser] = useState<any | null>(null);
+  const [profileOwnerUser, setProfileOwnerUser] = useState<ProfileOwner | null>(null);
   const [showCountriesPopover, setShowCountriesPopover] = useState(false);
   const [animatedPosts, setAnimatedPosts] = useState(0);
   const [animatedFollowers, setAnimatedFollowers] = useState(0);
@@ -3058,7 +3166,7 @@ export default function Home() {
   const [animatedBadges, setAnimatedBadges] = useState(0);
   const [unlockingMilestoneId, setUnlockingMilestoneId] = useState<string | null>(null);
   const [celebrationConfetti, setCelebrationConfetti] = useState(false);
-  const [shareBadge, setShareBadge] = useState<any | null>(null);
+  const [shareBadge, setShareBadge] = useState<(typeof milestones)[number] | null>(null);
   const [animatedXP, setAnimatedXP] = useState(0);
   const [animatedBadgesCount, setAnimatedBadgesCount] = useState(0);
   const [activeTimelinePopoverId, setActiveTimelinePopoverId] = useState<string | null>(null);
@@ -3071,9 +3179,8 @@ export default function Home() {
   const playUnlockSound = () => {
     if (soundMuted) return;
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      const ctx = createAudioContext();
+      if (!ctx) return;
       const now = ctx.currentTime;
 
       const playTone = (freq: number, start: number, duration: number, type: OscillatorType = 'sine') => {
@@ -3104,8 +3211,7 @@ export default function Home() {
   // XP Progress & Badges count fill animation on Tab load
   useEffect(() => {
     if (profileTab === 'milestones') {
-      setAnimatedXP(0);
-      setAnimatedBadgesCount(0);
+      // Counts climb from 0; the first tick (35ms) replaces any previous value.
       const targetXP = milestones.reduce((sum, ms) => sum + (ms.unlocked ? ms.points : 0), 0);
       const unlockedCount = milestones.filter(m => m.unlocked).length;
 
@@ -3145,12 +3251,7 @@ export default function Home() {
       const countriesTarget = profileOwnerUser ? parseInt(profileOwnerUser.countriesCount) : 6;
       const badgesTarget = profileOwnerUser ? parseInt(profileOwnerUser.badgesCount) : milestones.filter(m => m.unlocked).length;
 
-      setAnimatedPosts(0);
-      setAnimatedFollowers(0);
-      setAnimatedFollowing(0);
-      setAnimatedCountries(0);
-      setAnimatedBadges(0);
-
+      // Counts climb from 0; the first tick (35ms) replaces any previous value.
       let postsVal = 0;
       let followersVal = 0;
       let followingVal = 0;
@@ -3235,21 +3336,10 @@ export default function Home() {
 
 
   // Confetti particles for real-time unlock
-  const [particlesList, setParticlesList] = useState<{ id: number; color: string; x: number; y: number; vx: number; vy: number }[]>([]);
+  // Particles are created where the celebration starts (triggerMockUnlock); this only animates them.
+  const [particlesList, setParticlesList] = useState<ConfettiParticle[]>([]);
   useEffect(() => {
     if (celebrationConfetti) {
-      // Generate confetti particles
-      const colors = ['#f59e0b', '#3b82f6', '#10b981', '#a855f7', '#f43f5e', '#06b6d4'];
-      const newParts = Array.from({ length: 60 }).map((_, i) => ({
-        id: Date.now() + i,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        x: 50 + (Math.random() - 0.5) * 10, // center-ish horizontally
-        y: 40 + (Math.random() - 0.5) * 10, // middle-ish vertically
-        vx: (Math.random() - 0.5) * 12,
-        vy: (Math.random() - 0.8) * 14 - 4
-      }));
-      setParticlesList(newParts);
-
       // Animate particles list down
       const interval = setInterval(() => {
         setParticlesList(prev => prev.map(p => ({
@@ -3341,6 +3431,7 @@ export default function Home() {
       setUnlockingMilestoneId('ms-4');
       setTimeout(() => {
         playUnlockSound();
+        setParticlesList(makeConfetti());
         setCelebrationConfetti(true);
         setMilestones(prev => prev.map(m => m.id === 'ms-4' ? { ...m, unlocked: true, date: 'July 05, 2026' } : m));
         showToast('Trophy Unlocked: Globetrotter Pro! 🏆');
@@ -3446,11 +3537,18 @@ export default function Home() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Each highlight story starts with an empty timer and waits for its image to load.
+  const storyTimerKey = `${selectedHighlight}|${activeStoryIdx}`;
+  const [storyTimerFor, setStoryTimerFor] = useState(storyTimerKey);
+  if (storyTimerKey !== storyTimerFor) {
+    setStoryTimerFor(storyTimerKey);
+    setStoryTimerProgress(0);
+    setStoryImageLoaded(false);
+  }
+
   // Story Timer Autoplay Progress Bar and Auto-Advance Logic
   useEffect(() => {
     if (selectedHighlight) {
-      setStoryTimerProgress(0);
-      setStoryImageLoaded(false);
       const duration = 5000; // 5 seconds per story
       const intervalTime = 50; // update progress every 50ms
       const step = (intervalTime / duration) * 100;
@@ -3488,30 +3586,6 @@ export default function Home() {
   const [forgotLoading, setForgotLoading] = useState(false);
 
   // Password Validation
-  const checkPassword = (val: string) => {
-    return {
-      length: val.length >= 8,
-      uppercase: /[A-Z]/.test(val),
-      lowercase: /[a-z]/.test(val),
-      number: /[0-9]/.test(val),
-      special: /[^A-Za-z0-9]/.test(val)
-    };
-  };
-  const PasswordChecklist = ({ pwd }: { pwd: string }) => {
-    if (!pwd) return null;
-    const checks = checkPassword(pwd);
-    if (Object.values(checks).every(Boolean)) return null;
-
-    return (
-      <ul style={{ fontSize: '11px', color: 'var(--accent-red)', marginTop: '8px', paddingLeft: '16px', lineHeight: '1.6', fontWeight: 500 }}>
-        {!checks.length && <li>At least 8 characters</li>}
-        {!checks.uppercase && <li>One uppercase letter</li>}
-        {!checks.lowercase && <li>One lowercase letter</li>}
-        {!checks.number && <li>One number</li>}
-        {!checks.special && <li>One special character</li>}
-      </ul>
-    );
-  };
 
   useEffect(() => {
     if (!loading) {
@@ -3590,7 +3664,7 @@ export default function Home() {
           return;
         }
 
-        const signupData: any = {
+        const signupData: Record<string, unknown> = {
           role: userRole,
           username,
           email,
@@ -3635,8 +3709,8 @@ export default function Home() {
           setErrorMsg(result.error || 'Signup failed');
         }
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'An unexpected error occurred');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'An unexpected error occurred');
     } finally {
       setSubmitting(false);
     }
@@ -4910,7 +4984,8 @@ export default function Home() {
                                     setIsLoadingMore(false);
                                   }, 800);
                                 } else if (feedCursor) {
-                                  fetchAndMapFeed(feedCursor).then(({ mapped, nextCursor }) => {
+                                  fetchAndMapFeed(feedCursor).then(({ mapped, nextCursor, raw }) => {
+                                    applyViewerFlags(raw);
                                     setPosts(prev => [...prev, ...mapped]);
                                     setFeedCursor(nextCursor);
                                     setIsLoadingMore(false);
@@ -4924,7 +4999,7 @@ export default function Home() {
                               Load More Stories
                             </button>
                           ) : (
-                            <span className="feed-end-message">✨ You've caught up with all travel updates!</span>
+                            <span className="feed-end-message">✨ You&apos;ve caught up with all travel updates!</span>
                           )}
                         </div>
                       </div>
@@ -5979,7 +6054,8 @@ export default function Home() {
                           if (next) {
                             // synthesize visual confirmation tick
                             try {
-                              const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+                              const ctx = createAudioContext();
+                              if (!ctx) return;
                               const osc = ctx.createOscillator();
                               const gain = ctx.createGain();
                               osc.connect(gain);
@@ -6588,7 +6664,7 @@ export default function Home() {
                             className={`stepper-node ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}
                             onClick={() => {
                               if (isCompleted || step.number <= currentStep + 1) {
-                                goToStep(step.number as any);
+                                goToStep(step.number as typeof currentStep);
                               }
                             }}
                           >
@@ -6881,7 +6957,7 @@ export default function Home() {
                                     onClick={() => setLocationSuggestionsExpanded(false)}
                                   >
                                     <span className="suggestion-icon">➕</span>
-                                    <span className="suggestion-name">Use custom: "{newPostLocation}"</span>
+                                    <span className="suggestion-name">Use custom: &quot;{newPostLocation}&quot;</span>
                                   </div>
                                 </div>
                               )}
@@ -7077,7 +7153,7 @@ export default function Home() {
                                       name="visibility-selection"
                                       value={option.key}
                                       checked={visibility === option.key}
-                                      onChange={() => setVisibility(option.key as any)}
+                                      onChange={() => setVisibility(option.key as typeof visibility)}
                                       className="sr-only"
                                     />
                                     <span className="radio-indicator"></span>
@@ -7414,7 +7490,7 @@ export default function Home() {
                                 {/* Custom Interactive Particle Burst Overlay */}
                                 {likeParticles.map((p, index) => {
                                   const angle = (index * 45 * Math.PI) / 180;
-                                  const distance = 45 + Math.random() * 15;
+                                  const distance = p.distance;
                                   const tx = Math.cos(angle) * distance;
                                   const ty = Math.sin(angle) * distance;
                                   return (
@@ -7709,7 +7785,7 @@ export default function Home() {
                               e.stopPropagation();
                               console.log("Stream card clicked:", stream);
                               showToast(`Opening ${stream.username}'s stream...`);
-                              setViewerLiveStream(stream);
+                              openLiveStream(stream);
                             }}
                           >
                             {/* Thumbnail / Widescreen Preview Area */}
@@ -7833,7 +7909,7 @@ export default function Home() {
                       </div>
                       <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>No Live Streams Active</h3>
                       <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '8px', maxWidth: '380px', lineHeight: 1.5 }}>
-                        There are currently no active creators streaming in the "{liveGridCategory}" category. Try switching filters or start your own stream!
+                        There are currently no active creators streaming in the &quot;{liveGridCategory}&quot; category. Try switching filters or start your own stream!
                       </p>
                       <button
                         onClick={() => { setActiveTab('live-studio'); setLiveStep(1); }}
@@ -8170,7 +8246,7 @@ export default function Home() {
                                       name="live-visibility-selection"
                                       value={option.key}
                                       checked={liveVisibility === option.key}
-                                      onChange={() => setLiveVisibility(option.key as any)}
+                                      onChange={() => setLiveVisibility(option.key as typeof liveVisibility)}
                                       className="sr-only"
                                     />
                                     <span className="radio-title" style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)' }}>{option.title}</span>
@@ -8446,7 +8522,7 @@ export default function Home() {
                           <button
                             key={tab}
                             className={`profile-tab-btn ${dashboardTab === tab ? 'active' : ''}`}
-                            onClick={() => setDashboardTab(tab as any)}
+                            onClick={() => setDashboardTab(tab as typeof dashboardTab)}
                           >
                             <span style={{ textTransform: 'uppercase', fontWeight: 600 }}>{tab}</span>
                           </button>
@@ -9174,7 +9250,7 @@ export default function Home() {
 
                               {plannedTrips.length > 0 ? (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                  {plannedTrips.map((trip: any) => (
+                                  {plannedTrips.map((trip) => (
                                     <div
                                       key={trip.id}
                                       onClick={() => {
@@ -9527,8 +9603,8 @@ export default function Home() {
                                       backgroundColor: p.color,
                                       left: `${p.x}%`,
                                       top: `${p.y}%`,
-                                      width: `${Math.random() * 6 + 6}px`,
-                                      height: `${Math.random() * 6 + 6}px`,
+                                      width: `${p.size}px`,
+                                      height: `${p.size}px`,
                                       transform: `rotate(${p.y * 5}deg)`
                                     }}
                                   />
@@ -9973,7 +10049,7 @@ export default function Home() {
               </div>
 
               <div className="ai-chatbot-messages">
-                {aiChatMessages.map((msg: any, idx) => (
+                {aiChatMessages.map((msg, idx) => (
                   <div key={idx} className={`ai-chat-bubble ${msg.sender === 'ai' ? 'ai' : 'user'}`} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <div>
                       {msg.text.split('\n').map((line: string, lineIdx: number) => {
@@ -10064,7 +10140,7 @@ export default function Home() {
                       <button
                         onClick={() => {
                           setAiChatOpen(false);
-                          router.push(`/trip-planner/${encodeURIComponent(msg.destination.toLowerCase())}`);
+                          router.push(`/trip-planner/${encodeURIComponent((msg.destination ?? '').toLowerCase())}`);
                         }}
                         style={{
                           padding: '10px 16px',
@@ -10609,11 +10685,7 @@ export default function Home() {
                       const matchedListing = travelVentureListings.find(l => {
                         if (viewerLiveStream.username === 'nomad_vlogs') return l.id === 'list-2';
                         if (viewerLiveStream.username === 'backpack_sam') return l.id === 'list-5';
-
-                        const streamLoc = viewerLiveStream.location || '';
-                        if (streamLoc) {
-                          return l.location.toLowerCase().includes(streamLoc.toLowerCase());
-                        }
+                        // Streams carry no location yet, so other streams fall back to the featured stay below.
                         return false;
                       }) || travelVentureListings.find(l => l.id === 'list-2');
                       if (!matchedListing) return null;
@@ -10727,7 +10799,7 @@ export default function Home() {
                           opacity: 0,
                           scale: 1.4,
                           y: heart.y - 120,
-                          x: heart.x - 12 + (Math.random() * 40 - 20)
+                          x: heart.x - 12 + heart.drift
                         }}
                         transition={{ duration: 1.2, ease: 'easeOut' }}
                         style={{
@@ -10752,7 +10824,7 @@ export default function Home() {
                           opacity: 0,
                           scale: 1.2,
                           bottom: '150px',
-                          left: `${heart.x + (Math.sin(Date.now() / 100) * 5)}%`
+                          left: `${heart.x + heart.wobble}%`
                         }}
                         transition={{ duration: 1.8, ease: 'easeOut' }}
                         style={{
@@ -11569,15 +11641,7 @@ export default function Home() {
                             playUISound('tap');
                             if (videoContainerRef.current) {
                               const rect = videoContainerRef.current.getBoundingClientRect();
-                              const x = rect.width / 2;
-                              const y = rect.height / 2;
-                              const colors = ['#ec4899', '#f43f5e', '#ef4444', '#a855f7', '#3b82f6'];
-                              const randomColor = colors[Math.floor(Math.random() * colors.length)];
-                              const heartId = Date.now() + Math.random();
-                              setLocalHearts(prev => [...prev, { id: heartId, x, y, color: randomColor }]);
-                              setTimeout(() => {
-                                setLocalHearts(prev => prev.filter(h => h.id !== heartId));
-                              }, 1500);
+                              spawnLocalHeart(rect.width / 2, rect.height / 2);
                             }
                           }}
                           style={{
@@ -11739,11 +11803,11 @@ export default function Home() {
                         e.preventDefault();
                         if (!viewerChatMessageInput.trim()) return;
 
-                        setViewerChatMessages((prev: any[]) => [
+                        setViewerChatMessages((prev) => [
                           ...prev,
                           {
                             id: `chat-user-${Date.now()}`,
-                            user: `@${(user as any)?.username || 'traveler_me'}`,
+                            user: `@${user?.username || 'traveler_me'}`,
                             text: viewerChatMessageInput,
                             avatarColor: 'var(--primary)',
                             isVerified: true
@@ -12901,7 +12965,7 @@ export default function Home() {
                 /* --- FORGOT PASSWORD VIEW --- */
                 <form onSubmit={handleSubmit}>
                   <h2 className="form-title" style={{ textAlign: 'left', marginBottom: '4px' }}>Reset Password</h2>
-                  <p className="form-subtitle" style={{ textAlign: 'left', marginBottom: '24px' }}>Enter your email address and we'll generate a link to get back into your account.</p>
+                  <p className="form-subtitle" style={{ textAlign: 'left', marginBottom: '24px' }}>Enter your email address and we&apos;ll generate a link to get back into your account.</p>
 
                   <div className="form-group">
                     <div className="form-input-container">
@@ -13235,7 +13299,7 @@ export default function Home() {
                         <select
                           className="form-input"
                           value={businessType}
-                          onChange={(e: any) => setBusinessType(e.target.value)}
+                          onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setBusinessType(e.target.value as typeof businessType)}
                           style={{ padding: '12px 10px' }}
                         >
                           <option value="agency">Agency / Tour</option>
@@ -13335,7 +13399,7 @@ export default function Home() {
 
               {forgotStep === 1 && (
                 <form onSubmit={handleForgotStep1}>
-                  <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>Enter your email or phone number and we'll send you a link to get back into your account.</p>
+                  <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>Enter your email or phone number and we&apos;ll send you a link to get back into your account.</p>
                   <div className="form-group">
                     <input type="text" className="form-input" placeholder="Email or Phone Number" value={forgotIdentifier} onChange={(e) => setForgotIdentifier(e.target.value)} required />
                   </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import Supercluster from 'supercluster';
 import 'leaflet/dist/leaflet.css';
+import { bookingsStore } from '@/lib/demo-data';
 
 interface Destination {
   name: string;
@@ -238,7 +239,10 @@ export default function InteractiveMap({
     }
   };
 
-  calculateRouteRef.current = calculateRoute;
+  // Keep the ref pointing at the latest closure for Leaflet's popup handlers.
+  useEffect(() => {
+    calculateRouteRef.current = calculateRoute;
+  });
 
   // Initialize Map
   useEffect(() => {
@@ -257,13 +261,13 @@ export default function InteractiveMap({
     mapInstanceRef.current = map;
 
     // Register popupopen event listener to delegate click handler on directions CTA
-    map.on('popupopen', (e: any) => {
+    map.on('popupopen', (e: L.PopupEvent) => {
       const popupEl = e.popup.getElement();
       if (!popupEl) return;
 
       const planBtn = popupEl.querySelector('.plan-trip-btn');
       if (planBtn) {
-        planBtn.addEventListener('click', (ev: any) => {
+        planBtn.addEventListener('click', (ev: Event) => {
           ev.preventDefault();
           ev.stopPropagation();
           const destName = planBtn.getAttribute('data-dest');
@@ -275,7 +279,7 @@ export default function InteractiveMap({
       
       const dirBtn = popupEl.querySelector('.get-directions-btn');
       if (dirBtn) {
-        dirBtn.addEventListener('click', (ev: any) => {
+        dirBtn.addEventListener('click', (ev: Event) => {
           ev.preventDefault();
           ev.stopPropagation();
           const destName = dirBtn.getAttribute('data-dest');
@@ -288,12 +292,12 @@ export default function InteractiveMap({
 
       const bookBtn = popupEl.querySelector('.instant-book-btn');
       if (bookBtn) {
-        bookBtn.addEventListener('click', (ev: any) => {
+        bookBtn.addEventListener('click', (ev: Event) => {
           ev.preventDefault();
           ev.stopPropagation();
           const destName = bookBtn.getAttribute('data-dest');
           if (destName) {
-            const foundDest = destinationsRef.current.find((d: any) => d.name === destName);
+            const foundDest = destinationsRef.current.find((d) => d.name === destName);
             if (foundDest) {
               setActiveCheckoutDest(foundDest);
               setBookingSuccess(false);
@@ -319,7 +323,7 @@ export default function InteractiveMap({
 
       const questBtn = popupEl.querySelector('.check-in-quest-btn');
       if (questBtn) {
-        questBtn.addEventListener('click', (ev: any) => {
+        questBtn.addEventListener('click', (ev: Event) => {
           ev.preventDefault();
           ev.stopPropagation();
           const questName = questBtn.getAttribute('data-quest');
@@ -369,7 +373,7 @@ export default function InteractiveMap({
 
 
   // Helper to switch tile layers
-  const updateTileLayer = (style: 'dark' | 'satellite') => {
+  function updateTileLayer(style: 'dark' | 'satellite') {
     const map = mapInstanceRef.current;
     if (!map) return;
 
@@ -385,7 +389,7 @@ export default function InteractiveMap({
     }).addTo(map);
 
     tileLayerRef.current = newLayer;
-  };
+  }
 
   // Switch map style when toggled
   useEffect(() => {
@@ -406,8 +410,8 @@ export default function InteractiveMap({
 
       // Find the marker programmatically and trigger preview
       setTimeout(() => {
-        markersLayerRef.current?.eachLayer((layer: any) => {
-          if (layer.options && layer.options.title === selectedDestinationName) {
+        markersLayerRef.current?.eachLayer((layer) => {
+          if (layer instanceof L.Marker && layer.options.title === selectedDestinationName) {
             layer.openPopup();
           }
         });
@@ -416,7 +420,7 @@ export default function InteractiveMap({
   }, [selectedDestinationName]);
 
   // Sync visible cards callback based on viewport bounds
-  const updateVisibleDestinations = () => {
+  function updateVisibleDestinations() {
     const map = mapInstanceRef.current;
     if (!map) return;
 
@@ -431,7 +435,7 @@ export default function InteractiveMap({
     });
 
     onVisibleDestinationsChange(visibleNames);
-  };
+  }
 
   // Re-trigger filtering on toggle
   useEffect(() => {
@@ -477,7 +481,7 @@ export default function InteractiveMap({
   }, [destinations, zoom, hoveredDestinationName, selectedDestinationName]);
 
   // Render clustered markers
-  const renderMapMarkers = () => {
+  function renderMapMarkers() {
     const map = mapInstanceRef.current;
     const markersLayer = markersLayerRef.current;
     const index = superclusterRef.current;
@@ -642,10 +646,10 @@ export default function InteractiveMap({
           className: 'custom-hover-popup'
         });
     });
-  };
+  }
 
   // Zoom to fit all coordinates
-  const fitAllDestinations = () => {
+  function fitAllDestinations() {
     const map = mapInstanceRef.current;
     if (!map) return;
 
@@ -655,7 +659,7 @@ export default function InteractiveMap({
     const latLngs = coords.map(c => L.latLng(c.lat, c.lng));
     const bounds = L.latLngBounds(latLngs);
     map.fitBounds(bounds, { padding: [50, 50] });
-  };
+  }
 
   const handleZoomIn = () => {
     mapInstanceRef.current?.zoomIn();
@@ -1346,8 +1350,7 @@ export default function InteractiveMap({
                       const total = activeCheckoutDest.price * 3 * 1.10 - (isCouponApplied ? couponDiscount : 0);
                       
                       // Write to local storage for Venture Dashboard tracking
-                      const currentBookings = JSON.parse(localStorage.getItem('traveholic_bookings') || '[]');
-                      currentBookings.push({
+                      bookingsStore.update(bookings => [...bookings, {
                         id: 'book-' + Date.now(),
                         hotel: activeCheckoutDest.name,
                         price: total,
@@ -1355,8 +1358,7 @@ export default function InteractiveMap({
                         commission: isCouponApplied ? commissionAmount : 0,
                         date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
                         guests: guestCount
-                      });
-                      localStorage.setItem('traveholic_bookings', JSON.stringify(currentBookings));
+                      }]);
                       
                       setBookingSuccess(true);
                     }}
@@ -1381,7 +1383,7 @@ export default function InteractiveMap({
                 </p>
                 {isCouponApplied && (
                   <div style={{ background: 'rgba(16,185,129,0.05)', border: '1px solid rgba(16,185,129,0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#34d399' }}>
-                    Sponsor discount code <strong>{couponCode.toUpperCase()}</strong> validated. A 5% marketing affiliate reward has been dispatched to the creator's wallet.
+                    Sponsor discount code <strong>{couponCode.toUpperCase()}</strong> validated. A 5% marketing affiliate reward has been dispatched to the creator&apos;s wallet.
                   </div>
                 )}
                 <button 

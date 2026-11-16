@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+// Direct storage hostname used for resumable (TUS) uploads.
+const supabaseStorageUrl = supabaseUrl.replace(/\.supabase\.co$/, ".storage.supabase.co");
 
 // Hosts the browser is allowed to talk to. Keep in sync with real usage;
 // a blocked request shows up as a CSP violation in the browser console.
@@ -14,7 +16,7 @@ const contentSecurityPolicy = [
   "font-src 'self' https://fonts.gstatic.com data:",
   `img-src 'self' data: blob: ${supabaseUrl} https://images.unsplash.com https://api.dicebear.com https://flagcdn.com https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.tile.openstreetmap.org`,
   `media-src 'self' blob: ${supabaseUrl} https://assets.mixkit.co`,
-  `connect-src 'self' ${supabaseUrl} https://router.project-osrm.org https://ipapi.co https://open.er-api.com${isDev ? " ws: wss:" : ""}`,
+  `connect-src 'self' ${supabaseUrl} ${supabaseStorageUrl} https://router.project-osrm.org https://ipapi.co https://open.er-api.com${isDev ? " ws: wss:" : ""}`,
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -31,9 +33,17 @@ const securityHeaders = [
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]),
 ];
 
+// OneDrive sync can delete or lock Turbopack's on-disk cache files mid-session,
+// which crashes the dev server ("Failed to restore task data (corrupted database)").
+// Inside a OneDrive folder, compile from memory instead.
+const inSyncedFolder = __dirname
+  .split(path.sep)
+  .some((segment) => segment.toLowerCase().startsWith("onedrive"));
+
 const nextConfig: NextConfig = {
   // A stray package-lock.json in the user's home folder made Next pick the wrong workspace root.
   turbopack: { root: path.resolve(__dirname) },
+  experimental: { turbopackFileSystemCacheForDev: !inSyncedFolder },
   poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

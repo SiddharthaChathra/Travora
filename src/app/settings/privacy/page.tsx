@@ -62,7 +62,7 @@ export default function AccountPrivacyPage() {
         {/* Informational Explanatory Copy */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '0 8px' }}>
           <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
-            When your account is public, your profile and posts can be seen by anyone, on or off Travora, even if they don't have a Travora account.
+            When your account is public, your profile and posts can be seen by anyone, on or off Travora, even if they don&apos;t have a Travora account.
           </p>
           <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
             When your account is private, only the followers you approve can see what you share, including your photos, videos on hashtag and location pages, and following lists. Certain info on your profile remains visible to everyone.

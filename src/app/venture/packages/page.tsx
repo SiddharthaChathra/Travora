@@ -4,20 +4,10 @@ import React, { useState } from 'react';
 import StatCard from '@/components/venture/StatCard';
 import ToggleSwitch from '@/components/shared/ToggleSwitch';
 import Link from 'next/link';
-
-interface PackageItem {
-  id: string;
-  name: string;
-  durationDays: number;
-  price: number;
-  isFeatured: boolean;
-  views: number;
-  bookingsCount: number;
-  conversionRate: number;
-}
+import { createdPackagesStore, type CreatedPackage } from '@/lib/demo-data';
 
 export default function VenturePackagesPage() {
-  const [packages, setPackages] = useState<any[]>([
+  const [builtInPackages, setBuiltInPackages] = useState<CreatedPackage[]>([
     {
       id: 'pack-1',
       name: 'Bali Getaway Adventure (Stay + Tour)',
@@ -55,21 +45,17 @@ export default function VenturePackagesPage() {
     }
   ]);
 
-  React.useEffect(() => {
-    const saved = localStorage.getItem('traveholic_created_packages');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      setPackages(prev => {
-        const merged = [...prev];
-        parsed.forEach((p: any) => {
-          if (!merged.some(m => m.id === p.id)) {
-            merged.push(p);
-          }
-        });
-        return merged;
-      });
+  // Packages published from the builder are appended after the built-in demo set.
+  const createdPackages = createdPackagesStore.use();
+  const packages = [...builtInPackages, ...createdPackages.filter(c => !builtInPackages.some(b => b.id === c.id))];
+
+  const updatePackage = (id: string, change: (p: CreatedPackage) => CreatedPackage) => {
+    if (builtInPackages.some(p => p.id === id)) {
+      setBuiltInPackages(prev => prev.map(p => (p.id === id ? change(p) : p)));
+    } else {
+      createdPackagesStore.update(prev => prev.map(p => (p.id === id ? change(p) : p)));
     }
-  }, []);
+  };
 
   // discount states
   const [promoCode, setPromoCode] = useState('');
@@ -77,7 +63,7 @@ export default function VenturePackagesPage() {
   const [expiryDate, setExpiryDate] = useState('2026-08-31');
 
   const handleToggleFeatured = (id: string, currentVal: boolean) => {
-    setPackages(packages.map(p => p.id === id ? { ...p, isFeatured: !currentVal } : p));
+    updatePackage(id, p => ({ ...p, isFeatured: !currentVal }));
   };
 
   const handleCreatePromo = (e: React.FormEvent) => {
@@ -209,7 +195,7 @@ export default function VenturePackagesPage() {
                     <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
                       <button 
                         onClick={() => {
-                          setPackages(packages.map(item => item.id === p.id ? { ...item, bookingsCount: item.bookingsCount + 1 } : item));
+                          updatePackage(p.id, item => ({ ...item, bookingsCount: item.bookingsCount + 1 }));
                         }}
                         style={{
                           background: 'rgba(255,255,255,0.04)',

@@ -46,3 +46,7 @@ travora.db
 
 # allow the template
 !.env.example
+
+# test artifacts
+/test-results/
+/playwright-report/

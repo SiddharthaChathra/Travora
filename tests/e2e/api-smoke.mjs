@@ -1,6 +1,11 @@
 // End-to-end API smoke test against a running dev server and the real database.
 // Usage: BASE_URL=http://localhost:3100 node tests/e2e/api-smoke.mjs
-// Creates throwaway accounts named smoke_<random>; deletes nothing (run cleanup SQL afterwards).
+// Creates throwaway accounts named smoke_<random>; run tests/e2e/cleanup.mjs afterwards.
+// Note: the 6 MB upload check takes ~1 minute on slow connections.
+
+import { createRequire } from 'module';
+
+const { Upload: TusUpload } = createRequire(import.meta.url)('tus-js-client');
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3100';
 const origin = new URL(BASE).origin;
@@ -135,24 +140,57 @@ async function main() {
   r = await alice.call('PUT', '/api/user/privacy', { isPrivate: false }, { headers: { Origin: 'https://evil.example' } });
   check('cross-origin mutation blocked', r.status === 403);
 
-  console.log('\nUpload (SEC-08)');
-  const html = new Blob(['<html><script>alert(1)</script></html>'], { type: 'image/jpeg' });
-  let form = new FormData();
-  form.append('media', html, 'evil.jpg');
-  r = await alice.call('POST', '/api/upload', undefined, { raw: form });
-  check('HTML disguised as JPEG rejected', r.status === 400, `${r.status} ${JSON.stringify(r.json)}`);
-  form = new FormData();
-  form.append('media', new Blob([new Uint8Array([0xff, 0xd8, 0xff])]), 'x.jpg');
-  r = await new Browser().call('POST', '/api/upload', undefined, { raw: form });
+  console.log('\nUpload (SEC-08, direct-to-storage)');
+  /** Mirrors src/lib/upload-client.ts: request a slot, resumable (TUS) upload to storage, complete. */
+  const upload = async (browser, name, type, bytes) => {
+    const slot = await browser.call('POST', '/api/upload', { files: [{ name, size: bytes.byteLength, contentType: type }] });
+    if (slot.status !== 201) return { slot };
+    const s = slot.json.slots[0];
+    const put = await new Promise((resolve) => {
+      new TusUpload(Buffer.from(bytes), {
+        endpoint: s.resumableEndpoint,
+        retryDelays: [0, 3000, 5000],
+        chunkSize: 6 * 1024 * 1024,
+        uploadSize: bytes.byteLength,
+        uploadDataDuringCreation: true,
+        headers: { 'x-signature': s.token, 'x-upsert': 'false' },
+        metadata: { bucketName: s.bucket, objectName: s.path, contentType: type, cacheControl: '3600' },
+        onError: (e) => resolve({ ok: false, status: String(e).slice(-120) }),
+        onSuccess: () => resolve({ ok: true, status: 'uploaded' }),
+      }).start();
+    });
+    const done = await browser.call('POST', '/api/upload/complete', { paths: [s.path] });
+    return { slot, put, done, path: s.path };
+  };
+
+  r = await new Browser().call('POST', '/api/upload', { files: [{ name: 'x.jpg', size: 10, contentType: 'image/jpeg' }] });
   check('anonymous upload → 401', r.status === 401);
+  r = await alice.call('POST', '/api/upload', { files: [{ name: 'x.svg', size: 10, contentType: 'image/svg+xml' }] });
+  check('SVG rejected before upload', r.status === 400);
+  r = await alice.call('POST', '/api/upload', { files: [{ name: 'big.jpg', size: 11 * 1024 * 1024, contentType: 'image/jpeg' }] });
+  check('oversized image rejected before upload', r.status === 400);
+
+  let u = await upload(alice, 'evil.jpg', 'image/jpeg', new TextEncoder().encode('<html><script>alert(1)</script></html>'));
+  check('HTML disguised as JPEG rejected at completion', u.done?.status === 400, `${u.done?.status} ${JSON.stringify(u.done?.json)}`);
 
   // 1x1 PNG
   const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
-  form = new FormData();
-  form.append('media', new Blob([png], { type: 'image/png' }), 'dot.png');
-  r = await alice.call('POST', '/api/upload', undefined, { raw: form });
-  check('valid PNG uploaded and re-encoded to WebP', r.status === 201 && r.json.media?.[0]?.url.endsWith('.webp'), JSON.stringify(r.json));
-  const media = r.json.media ?? [];
+  u = await upload(alice, 'dot.png', 'image/png', png);
+  check('valid PNG uploaded direct and re-encoded to WebP', u.put?.ok && u.done?.status === 201 && u.done.json.media?.[0]?.url.endsWith('.webp'), `${u.put?.status} ${JSON.stringify(u.done?.json)}`);
+  const media = u.done?.json.media ?? [];
+
+  r = await bob.call('POST', '/api/upload/complete', { paths: [u.path] });
+  check('cannot complete another user’s upload', r.status === 403, `${r.status}`);
+
+  // 6 MB MP4: larger than the ~4.5 MB serverless body limit.
+  const mp4 = new Uint8Array(6 * 1024 * 1024);
+  mp4.set([0, 0, 0, 0x18, ...new TextEncoder().encode('ftypisom')]);
+  u = await upload(alice, 'trip.mp4', 'video/mp4', mp4);
+  check('6 MB video uploads (bypasses 4.5 MB function limit)', u.put?.ok && u.done?.status === 201 && u.done.json.media?.[0]?.url.endsWith('.mp4'), `${u.put?.status} ${JSON.stringify(u.done?.json)}`);
+  check('reported video size is correct', u.done?.json.media?.[0]?.size === mp4.byteLength);
+
+  u = await upload(alice, 'fake.mp4', 'video/mp4', new TextEncoder().encode('not really a video at all, just text'));
+  check('non-video bytes declared as MP4 rejected', u.done?.status === 400);
 
   console.log('\nPosts & privacy (SEC-12, BUG-01)');
   r = await alice.call('POST', '/api/posts', { caption: 'Private sunrise #udupi', media: media.map(({ url, type }) => ({ url, type })) });

@@ -2,28 +2,28 @@
 
 import React, { useState } from 'react';
 import Stepper from '@/components/shared/Stepper';
-import PackageBuilder from '@/components/venture/PackageBuilder';
+import PackageBuilder, { type PackageConfig } from '@/components/venture/PackageBuilder';
+import { createdPackagesStore, type CreatedPackage } from '@/lib/demo-data';
 import ThreeTierButtonGroup from '@/components/shared/ThreeTierButtonGroup';
 import { useRouter } from 'next/navigation';
 
 export default function NewPackagePage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
-  const [packageData, setPackageData] = useState<any>(null);
+  const [packageData, setPackageData] = useState<PackageConfig | null>(null);
 
   const steps = [
     { number: 1, label: 'Configure Bundle' },
     { number: 2, label: 'Review & Publish' }
   ];
 
-  const handleSaveConfig = (data: any) => {
+  const handleSaveConfig = (data: PackageConfig) => {
     setPackageData(data);
     setStep(2);
   };
 
   const handlePublish = () => {
-    const saved = JSON.parse(localStorage.getItem('traveholic_created_packages') || '[]');
-    const newPackage = {
+    const newPackage: CreatedPackage = {
       id: 'pack-' + Date.now(),
       name: packageData?.name || 'Custom Package',
       durationDays: packageData?.durationDays || 3,
@@ -36,8 +36,7 @@ export default function NewPackagePage() {
       minTravelers: packageData?.minTravelers || null,
       hostCommission: packageData?.hostCommission || null
     };
-    saved.push(newPackage);
-    localStorage.setItem('traveholic_created_packages', JSON.stringify(saved));
+    createdPackagesStore.update(prev => [...prev, newPackage]);
 
     alert('Package published successfully!');
     router.push('/venture/packages');
@@ -54,7 +53,7 @@ export default function NewPackagePage() {
 
       <div className="discover-premium-card" style={{ padding: '28px', borderRadius: '16px', background: 'var(--card-bg)', border: '1px solid var(--card-border)' }}>
         {step === 1 ? (
-          <PackageBuilder onSave={handleSaveConfig} initialData={packageData} />
+          <PackageBuilder onSave={handleSaveConfig} initialData={packageData ?? undefined} />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
             <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>Verify Bundle Package</h3>

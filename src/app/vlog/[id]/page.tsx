@@ -176,7 +176,7 @@ export default function VlogPlayerPage() {
   const [isLiked, setIsLiked] = useState(false);
 
   // Floating Heart reaction particles
-  const [localHearts, setLocalHearts] = useState<Array<{ id: number; x: number; y: number; color: string }>>([]);
+  const [localHearts, setLocalHearts] = useState<Array<{ id: number; x: number; y: number; color: string; drift: number }>>([]);
 
   // Comments/Chat States
   const [comments, setComments] = useState<Array<{ id: string; user: string; text: string; avatarColor: string }>>([
@@ -195,10 +195,12 @@ export default function VlogPlayerPage() {
   const commentsEndRef = useRef<HTMLDivElement>(null);
   const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Reset featured stay visibility when vlog ID changes
-  useEffect(() => {
+  // Show the featured stay again whenever a different vlog opens.
+  const [featuredForId, setFeaturedForId] = useState(id);
+  if (id !== featuredForId) {
+    setFeaturedForId(id);
     setShowFeaturedStay(true);
-  }, [id]);
+  }
 
   // Load vlog and comments from backend database
   useEffect(() => {
@@ -347,7 +349,7 @@ export default function VlogPlayerPage() {
       const randomColor = colors[Math.floor(Math.random() * colors.length)];
       const heartId = Date.now() + Math.random();
 
-      setLocalHearts(prev => [...prev, { id: heartId, x, y, color: randomColor }]);
+      setLocalHearts(prev => [...prev, { id: heartId, x, y, color: randomColor, drift: Math.random() * 40 - 20 }]);
       setTimeout(() => {
         setLocalHearts(prev => prev.filter(h => h.id !== heartId));
       }, 1500);
@@ -669,7 +671,7 @@ export default function VlogPlayerPage() {
                   opacity: 0, 
                   scale: 1.4, 
                   y: heart.y - 120,
-                  x: heart.x - 12 + (Math.random() * 40 - 20)
+                  x: heart.x - 12 + heart.drift
                 }}
                 transition={{ duration: 1.2, ease: 'easeOut' }}
                 style={{

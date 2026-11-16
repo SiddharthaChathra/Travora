@@ -53,7 +53,7 @@ export default function RestrictedAccountsPage() {
         
         {/* Info panel */}
         <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.6', background: 'rgba(255,255,255,0.02)', padding: '14px', borderRadius: '10px', border: '1px solid var(--card-border)' }}>
-          Protect yourself from unwanted interactions without having to block or unfollow people you know. When you restrict someone, only they can see their new comments on your posts. Their chats will be moved to Message Requests and they won't see when you're online.
+          Protect yourself from unwanted interactions without having to block or unfollow people you know. When you restrict someone, only they can see their new comments on your posts. Their chats will be moved to Message Requests and they won&apos;t see when you&apos;re online.
         </p>
 
         {/* Restricted List */}

@@ -42,3 +42,20 @@ export function sniffMediaType(buf: Uint8Array): SniffedType | null {
 export function maxBytesFor(kind: MediaKind): number {
   return kind === 'image' ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
 }
+
+/** Types a browser may declare when requesting an upload slot (re-verified from bytes later). */
+export const ALLOWED_UPLOAD_TYPES: readonly string[] = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+];
+
+export function kindOfDeclaredType(contentType: string): MediaKind | null {
+  if (contentType.startsWith('image/')) return 'image';
+  if (contentType.startsWith('video/')) return 'video';
+  return null;
+}

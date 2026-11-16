@@ -4,6 +4,28 @@ import React, { useState } from 'react';
 import TabBar from '@/components/shared/TabBar';
 import SponsorshipCard from '@/components/venture/SponsorshipCard';
 import Link from 'next/link';
+import { bookingsStore, promoCodesStore, type PromoCode } from '@/lib/demo-data';
+
+const DEFAULT_PROMO_CODES: PromoCode[] = [
+  {
+    code: 'SOPHIA10',
+    creator: 'Sophia Loren',
+    username: 'sophia_travels',
+    discount: '10% Discount',
+    status: 'Active',
+    impressions: 1420,
+    clicks: 340,
+    bookingsCount: 8,
+    totalRevenue: 24500,
+    commissionPaid: 1225
+  }
+];
+
+/** Saves a newly issued referral code (no-op if it already exists). */
+function addPromoCode(promo: PromoCode) {
+  promoCodesStore.update(prev => (prev.some(c => c.code === promo.code) ? prev : [...prev, promo]));
+  localStorage.setItem('active_sponsorship_code', promo.code);
+}
 
 interface TravelerProfile {
   id: string;
@@ -89,44 +111,15 @@ export default function VentureSponsorshipsPage() {
     }
   ]);
 
-  const [promoCodes, setPromoCodes] = useState<any[]>([]);
-
-  React.useEffect(() => {
-    const defaultCodes = [
-      {
-        code: 'SOPHIA10',
-        creator: 'Sophia Loren',
-        username: 'sophia_travels',
-        discount: '10% Discount',
-        status: 'Active',
-        impressions: 1420,
-        clicks: 340,
-        bookingsCount: 8,
-        totalRevenue: 24500,
-        commissionPaid: 1225
-      }
-    ];
-    const saved = localStorage.getItem('traveholic_sponsorship_codes');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      const merged = [...defaultCodes];
-      parsed.forEach((p: any) => {
-        if (!merged.some(m => m.code === p.code)) {
-          merged.push(p);
-        }
-      });
-      setPromoCodes(merged);
-    } else {
-      localStorage.setItem('traveholic_sponsorship_codes', JSON.stringify(defaultCodes));
-      setPromoCodes(defaultCodes);
-    }
-  }, []);
+  const savedPromoCodes = promoCodesStore.use();
+  const promoCodes = [...DEFAULT_PROMO_CODES, ...savedPromoCodes.filter(p => !DEFAULT_PROMO_CODES.some(d => d.code === p.code))];
+  const bookings = bookingsStore.use();
 
   const handleSwipeRight = (id: string) => {
     const trav = travelers.find(t => t.id === id);
     if (trav) {
       const code = (trav.username.split('_')[0] + '10').toUpperCase();
-      const newCodeObj = {
+      const newCodeObj: PromoCode = {
         code,
         creator: trav.name,
         username: trav.username,
@@ -139,18 +132,7 @@ export default function VentureSponsorshipsPage() {
         commissionPaid: 0
       };
 
-      const saved = JSON.parse(localStorage.getItem('traveholic_sponsorship_codes') || '[]');
-      if (!saved.some((c: any) => c.code === code)) {
-        const updated = [...saved, newCodeObj];
-        localStorage.setItem('traveholic_sponsorship_codes', JSON.stringify(updated));
-        localStorage.setItem('active_sponsorship_code', code);
-        setPromoCodes(prev => {
-          if (!prev.some(m => m.code === code)) {
-            return [...prev, newCodeObj];
-          }
-          return prev;
-        });
-      }
+      addPromoCode(newCodeObj);
       alert(`Sponsorship Offer Sent to ${trav.name}! Co-branded referral code "${code}" is now Active.`);
     }
     setTravelerIndex(prev => prev + 1);
@@ -165,7 +147,7 @@ export default function VentureSponsorshipsPage() {
     if (app) {
       const username = app.traveler.username;
       const code = (username.split('_')[0] + '15').toUpperCase();
-      const newCodeObj = {
+      const newCodeObj: PromoCode = {
         code,
         creator: app.traveler.name,
         username: app.traveler.username,
@@ -178,18 +160,7 @@ export default function VentureSponsorshipsPage() {
         commissionPaid: 0
       };
 
-      const saved = JSON.parse(localStorage.getItem('traveholic_sponsorship_codes') || '[]');
-      if (!saved.some((c: any) => c.code === code)) {
-        const updated = [...saved, newCodeObj];
-        localStorage.setItem('traveholic_sponsorship_codes', JSON.stringify(updated));
-        localStorage.setItem('active_sponsorship_code', code);
-        setPromoCodes(prev => {
-          if (!prev.some(m => m.code === code)) {
-            return [...prev, newCodeObj];
-          }
-          return prev;
-        });
-      }
+      addPromoCode(newCodeObj);
       alert(`Approved application from ${travelerName}! Co-branded promo code "${code}" is now active.`);
     }
     setIncomingApps(incomingApps.filter(app => app.id !== appId));
@@ -446,11 +417,10 @@ export default function VentureSponsorshipsPage() {
                 </thead>
                 <tbody>
                   {promoCodes.map((p, idx) => {
-                    const currentBookings = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('traveholic_bookings') || '[]') : [];
-                    const codeBookings = currentBookings.filter((b: any) => b.referralCode === p.code.toUpperCase());
+                    const codeBookings = bookings.filter((b) => b.referralCode === p.code.toUpperCase());
                     const bookingsCount = p.bookingsCount + codeBookings.length;
-                    const totalRevenue = p.totalRevenue + codeBookings.reduce((sum: number, b: any) => sum + b.price, 0);
-                    const commissionPaid = p.commissionPaid + codeBookings.reduce((sum: number, b: any) => sum + b.commission, 0);
+                    const totalRevenue = p.totalRevenue + codeBookings.reduce((sum, b) => sum + b.price, 0);
+                    const commissionPaid = p.commissionPaid + codeBookings.reduce((sum, b) => sum + b.commission, 0);
 
                     return (
                       <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>

@@ -5,9 +5,21 @@ import ToggleSwitch from '../shared/ToggleSwitch';
 import TagPill from '../shared/TagPill';
 import { motion } from 'framer-motion';
 
+export interface PackageConfig {
+  name: string;
+  description: string;
+  price: number;
+  durationDays: number;
+  inclusions: { stay: boolean; tour: boolean; transport: boolean; guide: boolean };
+  features: string[];
+  isGroupTrip: boolean;
+  minTravelers: number | null;
+  hostCommission: number | null;
+}
+
 interface PackageBuilderProps {
-  onSave: (data: any) => void;
-  initialData?: any;
+  onSave: (data: PackageConfig) => void;
+  initialData?: Partial<PackageConfig>;
 }
 
 export default function PackageBuilder({ onSave, initialData }: PackageBuilderProps) {
@@ -17,10 +29,10 @@ export default function PackageBuilder({ onSave, initialData }: PackageBuilderPr
   const [durationDays, setDurationDays] = useState(initialData?.durationDays || 3);
   
   // inclusions
-  const [includesStay, setIncludesStay] = useState(initialData?.includesStay ?? true);
-  const [includesTour, setIncludesTour] = useState(initialData?.includesTour ?? true);
-  const [includesTransport, setIncludesTransport] = useState(initialData?.includesTransport ?? false);
-  const [includesGuide, setIncludesGuide] = useState(initialData?.includesGuide ?? false);
+  const [includesStay, setIncludesStay] = useState(initialData?.inclusions?.stay ?? true);
+  const [includesTour, setIncludesTour] = useState(initialData?.inclusions?.tour ?? true);
+  const [includesTransport, setIncludesTransport] = useState(initialData?.inclusions?.transport ?? false);
+  const [includesGuide, setIncludesGuide] = useState(initialData?.inclusions?.guide ?? false);
 
   const [features, setFeatures] = useState<string[]>(initialData?.features || ['Breakfast included', 'Welcome drinks', 'Free WiFi']);
   const [newFeature, setNewFeature] = useState('');

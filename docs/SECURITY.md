@@ -40,11 +40,18 @@ The browser never talks to the database. Every table in Postgres has Row Level S
 
 ## 6. Media uploads
 
-- Authenticated, rate-limited, max 10 files per request.
-- Type decided by **magic bytes**, not by filename or client MIME type. HTML/SVG disguised as images and HEIC/unknown containers are rejected.
-- Size limits: images 10 MB, videos 50 MB; bucket also enforces 50 MB and an allow-list of MIME types.
-- Images are decoded and **re-encoded to WebP**, which strips EXIF/XMP including GPS location, and defeats polyglot files. Tested in `tests/unit/media.test.ts`.
-- Stored in Supabase Storage under `<userId>/<random-uuid>.<ext>`. Only the server can write. Posts and stories may only reference URLs in our bucket.
+Files never pass through our serverless functions (so Vercel's ~4.5 MB request limit doesn't apply):
+
+1. `POST /api/upload` — authenticated and rate-limited; validates declared type/size (max 10 files) and returns **one-time signed upload tokens** scoped to `uploads-pending/<userId>/<uuid>` — a **private quarantine bucket**.
+2. The browser uploads directly to storage with **resumable (TUS) uploads** on the direct storage host (`/upload/resumable/sign`, token in `x-signature`), in 6 MB chunks with retries — dropped connections resume instead of restarting.
+3. `POST /api/upload/complete` — the server re-checks everything from the stored bytes, then publishes to the public `media` bucket and **always deletes the quarantined original**:
+   - ownership: the path must be in the caller's folder (another user's upload → 403);
+   - type by **magic bytes** (first 64 bytes via a ranged read), not filename/MIME; HTML/SVG disguised as images and HEIC/unknown containers are rejected;
+   - size: images 10 MB, videos 50 MB (buckets enforce 50 MB and MIME allow-lists too);
+   - images are decoded and **re-encoded to WebP**, stripping EXIF/XMP including GPS and defeating polyglots (`tests/unit/media.test.ts`);
+   - videos are moved without download; their declared content type must match the sniffed type.
+
+Posts and stories may only reference URLs in our `media` bucket. Verified end to end with a 6 MB video (`tests/e2e/api-smoke.mjs`).
 
 ## 7. Abuse controls
 
@@ -81,6 +88,7 @@ The limiter fails **open** if the database call errors, and logs the failure.
 
 - `npm test` — 37 unit tests (tokens, privacy rules, account transitions, upload sniffing + EXIF stripping, validation).
 - `node tests/e2e/api-smoke.mjs` against a running server — 54 end-to-end checks on the real database, including forged tokens, filter injection, refresh-token theft, the old account-switch takeover, cross-site requests, disguised uploads and private-content leaks.
+- `npm run test:ui` — Playwright browser tests of the real UI on mobile (Pixel 7) and desktop Chrome: signup through the form, httpOnly-only session that survives reload, no tokens in localStorage, login errors, and a published photo post rendering in the feed.
 - Supabase security advisor: no warnings (only the intentional "RLS enabled, no policy" notices).
 
 ## 11. Known gaps / next steps
@@ -88,7 +96,7 @@ The limiter fails **open** if the database call errors, and logs the failure.
 | Item | Why it's open |
 |---|---|
 | Nonce-based CSP (drop `'unsafe-inline'` for scripts) | Needs per-request nonces via `proxy.ts`, which forces dynamic rendering; planned with the page split. |
-| Large uploads on Vercel | Vercel functions cap request bodies at ~4.5 MB. Videos need direct-to-storage signed uploads plus a server-side finalise/validate step. |
+| Abandoned quarantine uploads | If a browser uploads but never calls `/api/upload/complete`, the file stays in the private `uploads-pending` bucket. Needs a scheduled cleanup (e.g. daily, delete objects older than 24 h). |
 | Video metadata stripping | Needs ffmpeg; not available on free serverless tiers. Videos are stored as uploaded. |
 | Media of private accounts is public-by-URL | Bucket is public-read with unguessable UUID paths. Signed URLs for private accounts are a follow-up. |
 | 2FA (TOTP), login alerts, session list UI | Phase 8 (Polish/security). |

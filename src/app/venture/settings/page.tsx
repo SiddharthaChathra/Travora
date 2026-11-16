@@ -14,8 +14,8 @@ export default function VentureSettingsPage() {
   const [notifySponsorships, setNotifySponsorships] = useState(true);
   const [notifyMessages, setNotifyMessages] = useState(false);
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = (e?: React.FormEvent) => {
+    e?.preventDefault();
     alert('Venture settings saved successfully!');
   };
 
@@ -111,7 +111,7 @@ export default function VentureSettingsPage() {
             },
             {
               label: 'Save Venture Policies',
-              onClick: () => handleSave({ preventDefault: () => {} } as any),
+              onClick: () => handleSave(),
               variant: 'primary'
             }
           ]}

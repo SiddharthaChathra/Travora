@@ -4,29 +4,19 @@ import React from 'react';
 import StatCard from '@/components/venture/StatCard';
 import ChartCard from '@/components/shared/ChartCard';
 import Link from 'next/link';
+import { bookingsStore } from '@/lib/demo-data';
 
 export default function VentureDashboardPage() {
   const chartDataBookings = [8, 12, 10, 15, 11, 14, 12, 16, 14, 18, 15, 20];
   const chartDataRevenue = [12000, 14500, 13000, 16000, 15000, 17500, 16500, 19000, 18000, 21000, 19500, 24500];
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  const [extraRevenue, setExtraRevenue] = React.useState(0);
-  const [extraBookings, setExtraBookings] = React.useState(0);
-  const [recentBookings, setRecentBookings] = React.useState<any[]>([]);
-
-  React.useEffect(() => {
-    const saved = localStorage.getItem('traveholic_bookings');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      const rev = parsed.reduce((sum: number, b: any) => sum + b.price, 0);
-      setExtraRevenue(rev);
-      setExtraBookings(parsed.length);
-      setRecentBookings(parsed);
-    }
-  }, []);
+  const recentBookings = bookingsStore.use();
+  const extraRevenue = recentBookings.reduce((sum, b) => sum + b.price, 0);
+  const extraBookings = recentBookings.length;
 
   const activities = [
-    ...recentBookings.map((b: any) => ({
+    ...recentBookings.map((b) => ({
       id: b.id,
       type: 'booking',
       title: `Referral Booking at ${b.hotel.split(',')[0]}`,

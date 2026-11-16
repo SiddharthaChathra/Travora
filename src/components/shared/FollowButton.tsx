@@ -15,22 +15,19 @@ export default function FollowButton({ isFollowing, onToggle, className = '' }: 
   );
   const [isHovered, setIsHovered] = useState(false);
 
-  // Sync state when props change (handles external state updates)
+  // React to external follow changes: following → brief checkmark, unfollowing → reset.
+  const [prevIsFollowing, setPrevIsFollowing] = useState(isFollowing);
+  if (isFollowing !== prevIsFollowing) {
+    setPrevIsFollowing(isFollowing);
+    setStatus(isFollowing ? (status === 'follow' ? 'checkmark' : 'following') : 'follow');
+  }
+
+  // The checkmark shows for 900ms, then settles on "Following".
   useEffect(() => {
-    if (isFollowing) {
-      if (status === 'follow') {
-        setStatus('checkmark');
-        const timer = setTimeout(() => {
-          setStatus('following');
-        }, 900); // Checkmark displays for 900ms
-        return () => clearTimeout(timer);
-      } else {
-        setStatus('following');
-      }
-    } else {
-      setStatus('follow');
-    }
-  }, [isFollowing]);
+    if (status !== 'checkmark') return;
+    const timer = setTimeout(() => setStatus('following'), 900);
+    return () => clearTimeout(timer);
+  }, [status]);
 
   const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation();

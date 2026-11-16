@@ -8,6 +8,8 @@ import RadioCard from '@/components/shared/RadioCard';
 import ToggleSwitch from '@/components/shared/ToggleSwitch';
 import ChartCard from '@/components/shared/ChartCard';
 import Logo from '@/components/Logo';
+import { createAudioContext, extendedWindow } from '@/lib/browser';
+import { plannedTripsStore, type PlannedTrip } from '@/lib/planned-trips';
 
 // ----------------------------------------------------
 // Mock Destination Database
@@ -31,6 +33,11 @@ interface DestinationData {
   weatherBackup: string[];
   emergencyContacts: string[];
 }
+
+type Flight = DestinationData['flights'][number];
+type Stay = DestinationData['ventures'][number];
+type ItineraryDay = DestinationData['itinerary'][number];
+type Activity = ItineraryDay['activities'][number];
 
 const MOCK_DESTINATIONS: Record<string, DestinationData> = {
   bali: {
@@ -325,10 +332,12 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
   // Audio feedback helper
   const playUISound = (type: 'tap' | 'open' | 'click' | 'hover') => {
     try {
-      if (typeof window !== 'undefined' && (window as any).playUISound) {
-        (window as any).playUISound(type);
+      const globalSound = typeof window !== 'undefined' ? extendedWindow().playUISound : undefined;
+      if (globalSound) {
+        globalSound(type);
       } else {
-        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const ctx = createAudioContext();
+        if (!ctx) return;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.connect(gain);
@@ -345,8 +354,8 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
   };
 
   // Form states (Step 1)
-  const [destinationInput, setDestinationInput] = useState(initialDestination);
-  const [activeDestination, setActiveDestination] = useState<string>('');
+  const [destinationInput, setDestinationInput] = useState(() => decodeURIComponent(initialDestination));
+  const [activeDestination, setActiveDestination] = useState(() => decodeURIComponent(initialDestination).toLowerCase());
   
   // Custom Date Picker states
   const [dateSelectionMode, setDateSelectionMode] = useState<'calendar' | 'flexible'>('calendar');
@@ -374,34 +383,35 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
   // Nationality Dropdown states
   const [isNationalityDropdownOpen, setIsNationalityDropdownOpen] = useState(false);
 
-  // Sync custom dates to stayNights and formatted string dates
-  useEffect(() => {
-    if (startCustomDate && endCustomDate) {
-      const diffTime = Math.abs(endCustomDate.getTime() - startCustomDate.getTime());
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      setStayNights(diffDays || 1);
-      setStartDate(startCustomDate.toISOString().split('T')[0]);
-      setEndDate(endCustomDate.toISOString().split('T')[0]);
-    }
-  }, [startCustomDate, endCustomDate]);
 
   // Document states (Step 2)
   const [userNationality, setUserNationality] = useState('United States');
 
   // Flight states (Step 4)
-  const [selectedOutboundFlight, setSelectedOutboundFlight] = useState<any | null>(null);
-  const [selectedReturnFlight, setSelectedReturnFlight] = useState<any | null>(null);
+  const [selectedOutboundFlight, setSelectedOutboundFlight] = useState<Flight | null>(null);
+  const [selectedReturnFlight, setSelectedReturnFlight] = useState<Flight | null>(null);
   const [isFlightBooked, setIsFlightBooked] = useState(false);
+  // Demo booking reference, fixed for the session (only shown after booking, never server-rendered).
+  const [bookingReference] = useState(() => Math.floor(Math.random() * 90000) + 10000);
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [isBookingReturnFlight, setIsBookingReturnFlight] = useState(false);
 
   // Stay states (Step 5)
-  const [bookedStay, setBookedStay] = useState<any | null>(null);
+  const [bookedStay, setBookedStay] = useState<Stay | null>(null);
   const [stayNights, setStayNights] = useState(3);
+
+  /** Picking the end date completes the range: derive nights and the ISO dates. */
+  const completeDateRange = (start: Date, end: Date) => {
+    setEndCustomDate(end);
+    const diffDays = Math.ceil(Math.abs(end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+    setStayNights(diffDays || 1);
+    setStartDate(start.toISOString().split('T')[0]);
+    setEndDate(end.toISOString().split('T')[0]);
+  };
   const [stayRatingFilter, setStayRatingFilter] = useState(4.0);
 
   // Itinerary states (Step 6)
-  const [activeItinerary, setActiveItinerary] = useState<any[]>([]);
+  const [activeItinerary, setActiveItinerary] = useState<ItineraryDay[]>([]);
   const [selectedItineraryDay, setSelectedItineraryDay] = useState(1);
 
   // Manual Expenses list (Step 8)
@@ -410,11 +420,11 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
   const [newExpenseAmount, setNewExpenseAmount] = useState('');
 
   // Itinerary generator to plan a full trip guide for all days of the trip
-  const generateItinerary = (destination: string, nights: number) => {
+  const generateItinerary = (destination: string, nights: number): ItineraryDay[] => {
     if (!destination) return [];
     const data = getDestinationData(destination);
     const numDays = nights + 1;
-    const itinerary = [];
+    const itinerary: ItineraryDay[] = [];
 
     const genericActivities = [
       { title: 'Morning yoga session & healthy breakfast', time: '08:30 AM', cost: 10 },
@@ -431,11 +441,11 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
     const attractions = [...(data.attractions || [])];
 
     for (let day = 1; day <= numDays; day++) {
-      const activities = [];
+      const activities: Activity[] = [];
       
       // If mock itinerary has this day's details, use them
       if (data.itinerary && data.itinerary[day - 1]) {
-        activities.push(...data.itinerary[day - 1].activities.map((act: any, idx: number) => ({
+        activities.push(...data.itinerary[day - 1].activities.map((act, idx) => ({
           ...act,
           id: act.id || `act-mock-${day}-${idx}-${Date.now()}`
         })));
@@ -479,25 +489,26 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
     return itinerary;
   };
 
-  // Sync active itinerary when destination or trip duration changes
-  useEffect(() => {
-    if (activeDestination) {
-      const generated = generateItinerary(activeDestination, stayNights);
-      setActiveItinerary(generated);
-      setSelectedItineraryDay(1);
-    }
-  }, [activeDestination, stayNights]);
+  // Regenerate the (editable) itinerary when destination or trip length changes.
+  const itineraryKey = `${activeDestination}|${stayNights}`;
+  const [itineraryFor, setItineraryFor] = useState('');
+  if (activeDestination && itineraryKey !== itineraryFor) {
+    setItineraryFor(itineraryKey);
+    setActiveItinerary(generateItinerary(activeDestination, stayNights));
+    setSelectedItineraryDay(1);
+  }
 
   // ----------------------------------------------------
   // Sync Route pre-fills on load
   // ----------------------------------------------------
-  useEffect(() => {
-    if (initialDestination) {
-      const decoded = decodeURIComponent(initialDestination);
-      handleSetDestination(decoded);
-      setDestinationInput(decoded);
-    }
-  }, [initialDestination]);
+  // A new /trip-planner/[destination] route reuses this component: adopt its destination.
+  const [prefilledFrom, setPrefilledFrom] = useState(initialDestination);
+  if (initialDestination !== prefilledFrom) {
+    setPrefilledFrom(initialDestination);
+    const decoded = decodeURIComponent(initialDestination);
+    setActiveDestination(decoded.toLowerCase());
+    setDestinationInput(decoded);
+  }
 
   const handleSetDestination = (dest: string) => {
     setActiveDestination(dest.toLowerCase());
@@ -705,7 +716,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
   // Live Budget Calculations (Step 8)
   // ----------------------------------------------------
   const calculateCosts = () => {
-    let visaCost = activeDestination ? 35 : 0; // VoA estimation
+    const visaCost = activeDestination ? 35 : 0; // VoA estimation
     let flightCost = 0;
     if (selectedOutboundFlight) flightCost += selectedOutboundFlight.price;
     if (selectedReturnFlight) flightCost += selectedReturnFlight.price;
@@ -717,12 +728,12 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
 
     let activitiesCost = 0;
     activeItinerary.forEach(day => {
-      day.activities.forEach((act: any) => {
+      day.activities.forEach((act) => {
         activitiesCost += act.cost;
       });
     });
 
-    let manualCost = manualExpenses.reduce((sum, item) => sum + item.amount, 0);
+    const manualCost = manualExpenses.reduce((sum, item) => sum + item.amount, 0);
 
     const subtotal = visaCost + flightCost + accommodationCost + activitiesCost + manualCost;
     return {
@@ -778,7 +789,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
         if (idx === dayIndex) {
           return {
             ...day,
-            activities: day.activities.filter((act: any) => act.id !== actId)
+            activities: day.activities.filter((act) => act.id !== actId)
           };
         }
         return day;
@@ -1348,7 +1359,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                                             if (dDate < startCustomDate) {
                                               setStartCustomDate(dDate);
                                             } else {
-                                              setEndCustomDate(dDate);
+                                              completeDateRange(startCustomDate, dDate);
                                             }
                                           }
                                         }}
@@ -2334,7 +2345,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                                   setIsRedirecting(false);
                                 } else {
                                   setSelectedOutboundFlight(flight);
-                                  setSelectedReturnFlight({ price: 0 });
+                                  setSelectedReturnFlight(null);
                                   setIsFlightBooked(false);
                                   setIsRedirecting(false);
                                 }
@@ -2448,7 +2459,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                                       setIsRedirecting(false);
                                     } else {
                                       setSelectedOutboundFlight(flight);
-                                      setSelectedReturnFlight({ price: 0 });
+                                      setSelectedReturnFlight(null);
                                       setIsFlightBooked(false);
                                       setIsRedirecting(false);
                                     }
@@ -2477,9 +2488,11 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                       /* State C: Flight Booked / Confirmed Summary Card */
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                         {(() => {
+                          // Booked implies a selected flight; guard so a reset can't crash the card.
+                          if (!selectedOutboundFlight) return null;
                           const route = getFlightRouteDetails();
                           return (
-                            <div 
+                            <div
                               style={{
                                 padding: '20px',
                                 background: 'rgba(16,185,129,0.04)',
@@ -2632,7 +2645,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                             <span style={{ fontSize: '14px', fontWeight: 800, color: 'var(--primary)', display: 'block' }}>Skyscanner Checkout Session Active</span>
                             <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginTop: '2px' }}>Complete your ticket purchase in the newly opened Skyscanner tab.</span>
                           </div>
-                          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>ID: TRV-{Math.floor(Math.random() * 90000) + 10000}</span>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>ID: TRV-{bookingReference}</span>
                         </div>
 
                         <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
@@ -2973,7 +2986,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                         }} />
                       )}
 
-                      {activeItinerary[selectedItineraryDay - 1]?.activities.map((act: any, actIdx: number) => (
+                      {activeItinerary[selectedItineraryDay - 1]?.activities.map((act: Activity, actIdx: number) => (
                         <div 
                           key={act.id} 
                           style={{
@@ -3702,7 +3715,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                     <button onClick={() => setCurrentStep(8)} style={{ padding: '12px 24px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', color: 'white', cursor: 'pointer', fontSize: '12px', fontWeight: 700 }}>&larr; Back</button>
                     <button 
                       onClick={() => {
-                        const newTrip = {
+                        const newTrip: PlannedTrip = {
                           id: 'trip-' + Date.now(),
                           destination: activeDestination,
                           stayNights,
@@ -3723,13 +3736,7 @@ export default function TripPlannerClient({ initialDestination = '' }: TripPlann
                           } : null,
                           savedAt: new Date().toISOString()
                         };
-                        try {
-                          const existing = JSON.parse(localStorage.getItem('traveholic_planned_trips') || '[]');
-                          existing.push(newTrip);
-                          localStorage.setItem('traveholic_planned_trips', JSON.stringify(existing));
-                        } catch (e) {
-                          console.error(e);
-                        }
+                        plannedTripsStore.update(trips => [...trips, newTrip]);
                         alert('All details saved successfully! Navigating to your profile where you can view this trip.');
                         router.push('/?tab=profile');
                       }} 

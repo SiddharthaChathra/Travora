@@ -18,16 +18,16 @@ export default function EditProfilePage() {
   const [isVlogger, setIsVlogger] = useState(user?.travellerType === 'vlogger');
   const [avatar, setAvatar] = useState(user?.avatarUrl || (user?.username ? `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(user.username)}` : ''));
 
-  // Update states when user loads
-  React.useEffect(() => {
-    if (user) {
-      setFullName(user.fullName);
-      setUsername(user.username);
-      setEmail(user.email);
-      setIsVlogger(user.travellerType === 'vlogger');
-      setAvatar(user.avatarUrl || `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(user.username)}`);
-    }
-  }, [user]);
+  // Refill the form when the signed-in account loads or changes.
+  const [formUserId, setFormUserId] = useState(user?.id);
+  if (user && user.id !== formUserId) {
+    setFormUserId(user.id);
+    setFullName(user.fullName);
+    setUsername(user.username);
+    setEmail(user.email);
+    setIsVlogger(user.travellerType === 'vlogger');
+    setAvatar(user.avatarUrl || `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(user.username)}`);
+  }
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();

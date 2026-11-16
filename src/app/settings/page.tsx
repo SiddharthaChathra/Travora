@@ -52,18 +52,17 @@ export default function SettingsLandingPage() {
   const router = useRouter();
   const pathname = usePathname();
   const { theme } = useTheme();
-  const [activeView, setActiveView] = useState<string | null>(null);
-
-  // Sync state with URL pathname instantly
-  useEffect(() => {
-    if (!pathname) return;
-    const slug = pathname.split('/').pop();
-    if (slug && slug !== 'settings') {
-      setActiveView(slug);
-    } else {
-      setActiveView(null);
-    }
-  }, [pathname]);
+  const viewFromPath = (path: string | null) => {
+    const slug = path?.split('/').pop();
+    return slug && slug !== 'settings' ? slug : null;
+  };
+  // Set immediately on click for instant feedback, then re-synced whenever the URL changes.
+  const [activeView, setActiveView] = useState<string | null>(() => viewFromPath(pathname));
+  const [syncedPath, setSyncedPath] = useState(pathname);
+  if (pathname !== syncedPath) {
+    setSyncedPath(pathname);
+    setActiveView(viewFromPath(pathname));
+  }
 
   const sections: SettingsSection[] = [
     {
@@ -627,7 +626,7 @@ export default function SettingsLandingPage() {
 
         {filteredSections.length === 0 && (
           <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-            <p style={{ fontSize: '14px' }}>No settings found matching "{searchQuery}"</p>
+            <p style={{ fontSize: '14px' }}>No settings found matching &quot;{searchQuery}&quot;</p>
           </div>
         )}
       </div>

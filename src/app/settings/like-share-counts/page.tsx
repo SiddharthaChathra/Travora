@@ -54,7 +54,7 @@ export default function LikeShareCountsPage() {
         >
           <div>
             <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', display: 'block' }}>Hide like and share counts</span>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Counts on other travelers' posts, stories, and videos will be hidden.</span>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Counts on other travelers&apos; posts, stories, and videos will be hidden.</span>
           </div>
           <ToggleSwitch checked={hideCounts} onChange={setHideCounts} />
         </div>
