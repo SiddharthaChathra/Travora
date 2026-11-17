@@ -64,7 +64,16 @@ export default function AdminVerificationsPage() {
   }, [user?.isAdmin, tab]);
 
   if (loading) return <main className={styles.page}>Loading…</main>;
-  if (!user?.isAdmin || error === 'not-admin') {
+  if (!user) {
+    return (
+      <main className={styles.page}>
+        <h1 className={styles.title}>Log in to continue</h1>
+        <p className={styles.subtitle}>Log in with your Travora staff account, then open this page again.</p>
+        <Link href="/">Go to log in</Link>
+      </main>
+    );
+  }
+  if (!user.isAdmin || error === 'not-admin') {
     return (
       <main className={styles.page}>
         <h1 className={styles.title}>Page not found</h1>
