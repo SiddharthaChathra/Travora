@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import Supercluster from 'supercluster';
 import 'leaflet/dist/leaflet.css';
-import { bookingsStore } from '@/lib/demo-data';
 import { ESRI_ATTRIBUTION, ESRI_IMAGERY_URL, addBasemap, type Basemap } from '@/lib/map-tiles';
 
 interface Destination {
@@ -57,16 +56,6 @@ export default function InteractiveMap({
     destinationsRef.current = destinations;
   }, [destinations]);
 
-  // Checkout bottom sheet states
-  const [activeCheckoutDest, setActiveCheckoutDest] = useState<Destination | null>(null);
-  const [couponCode, setCouponCode] = useState<string>('');
-  const [isCouponApplied, setIsCouponApplied] = useState<boolean>(false);
-  const [couponDiscount, setCouponDiscount] = useState<number>(0);
-  const [commissionAmount, setCommissionAmount] = useState<number>(0);
-  const [bookingSuccess, setBookingSuccess] = useState<boolean>(false);
-  const [checkInDate, setCheckInDate] = useState<string>('2026-07-20');
-  const [checkOutDate, setCheckOutDate] = useState<string>('2026-07-23');
-  const [guestCount, setGuestCount] = useState<number>(2);
 
   // Quest Check-in states
   const [activeQuest, setActiveQuest] = useState<{ name: string; lat: number; lng: number; rewardCode: string; rewardDesc: string } | null>(null);
@@ -301,29 +290,8 @@ export default function InteractiveMap({
         bookBtn.addEventListener('click', (ev: Event) => {
           ev.preventDefault();
           ev.stopPropagation();
-          const destName = bookBtn.getAttribute('data-dest');
-          if (destName) {
-            const foundDest = destinationsRef.current.find((d) => d.name === destName);
-            if (foundDest) {
-              setActiveCheckoutDest(foundDest);
-              setBookingSuccess(false);
-              setIsCouponApplied(false);
-              setCouponDiscount(0);
-              setCommissionAmount(0);
-              
-              // Pre-apply saved codes from localStorage if available
-              const savedCode = localStorage.getItem('active_sponsorship_code');
-              if (savedCode) {
-                setCouponCode(savedCode);
-                const discount = Number((foundDest.price * 3 * 0.10).toFixed(2));
-                setCouponDiscount(discount);
-                setIsCouponApplied(true);
-                setCommissionAmount(Number((foundDest.price * 3 * 0.05).toFixed(2)));
-              } else {
-                setCouponCode('');
-              }
-            }
-          }
+          // Real, verified stays and agencies on Travora (no invented hotels or checkout).
+          window.location.href = '/businesses';
         });
       }
 
@@ -584,7 +552,7 @@ export default function InteractiveMap({
                   Get Directions
                 </button>
                 <button class="instant-book-btn" data-dest="${dest.name}" style="width: 100%; padding: 6px 10px; background: var(--brand-gradient); border: none; border-radius: 6px; color: white; font-size: 10px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 4px 10px rgba(29, 111, 209,0.35);">
-                  ⚡ Instant Book
+                  Find stays on Travora
                 </button>
               </div>
             </div>
@@ -1185,232 +1153,6 @@ export default function InteractiveMap({
               </svg>
               Navigate in Google Maps
             </a>
-          </div>
-        </div>
-      )}
-
-      {/* 1. INSTANT CHECKOUT MODAL */}
-      {activeCheckoutDest && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(5, 6, 12, 0.85)',
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 99999,
-          padding: '24px'
-        }}>
-          <div style={{
-            width: '100%',
-            maxWidth: '420px',
-            background: 'rgba(15, 18, 30, 0.9)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: '24px',
-            padding: '28px',
-            boxShadow: '0 24px 64px rgba(0,0,0,0.8)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '20px',
-            color: 'white',
-            fontFamily: 'var(--font-body)'
-          }}>
-            {!bookingSuccess ? (
-              <>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h3 style={{ fontSize: '20px', fontWeight: 900, margin: 0, background: 'linear-gradient(135deg, #fff 0%, #cbd5e1 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-                    ⚡ Instant Booking Checkout
-                  </h3>
-                  <button 
-                    onClick={() => setActiveCheckoutDest(null)}
-                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '22px', cursor: 'pointer', padding: 0 }}
-                  >
-                    &times;
-                  </button>
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.04)' }}>
-                  <img src={activeCheckoutDest.img} style={{ width: '70px', height: '70px', borderRadius: '8px', objectFit: 'cover' }} />
-                  <div style={{ flex: 1 }}>
-                    <h4 style={{ fontSize: '14px', fontWeight: 800, margin: '0 0 4px' }}>{activeCheckoutDest.name}</h4>
-                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{activeCheckoutDest.category} • ★ {activeCheckoutDest.ratingNum}</span>
-                    <span style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--primary)', marginTop: '4px' }}>${activeCheckoutDest.price}/night</span>
-                  </div>
-                </div>
-
-                {/* Date Inputs */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Check In</label>
-                    <input 
-                      type="date" 
-                      value={checkInDate}
-                      onChange={(e) => setCheckInDate(e.target.value)}
-                      style={{ width: '100%', padding: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: 'white', fontSize: '12px' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Check Out</label>
-                    <input 
-                      type="date" 
-                      value={checkOutDate}
-                      onChange={(e) => setCheckOutDate(e.target.value)}
-                      style={{ width: '100%', padding: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: 'white', fontSize: '12px' }}
-                    />
-                  </div>
-                </div>
-
-                {/* Guest Count */}
-                <div>
-                  <label style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Guests</label>
-                  <select 
-                    value={guestCount}
-                    onChange={(e) => setGuestCount(Number(e.target.value))}
-                    style={{ width: '100%', padding: '10px', background: 'rgba(15, 18, 30, 0.9)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: 'white', fontSize: '12px' }}
-                  >
-                    <option value={1}>1 Guest</option>
-                    <option value={2}>2 Guests</option>
-                    <option value={3}>3 Guests</option>
-                    <option value={4}>4 Guests</option>
-                  </select>
-                </div>
-
-                {/* Promo Code input */}
-                <div>
-                  <label style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Promo Referral Code</label>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <input 
-                      type="text" 
-                      value={couponCode}
-                      onChange={(e) => setCouponCode(e.target.value)}
-                      placeholder="e.g. SOPHIA10"
-                      style={{ flex: 1, padding: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: 'white', fontSize: '12px' }}
-                    />
-                    <button 
-                      onClick={() => {
-                        const subtotal = activeCheckoutDest.price * 3;
-                        let discount = 0;
-                        let applied = false;
-                        const codeUpper = couponCode.toUpperCase().trim();
-                        if (codeUpper.endsWith('10') || codeUpper.includes('SOPHIA')) {
-                          discount = subtotal * 0.10;
-                          applied = true;
-                        } else if (codeUpper.endsWith('15') || codeUpper.includes('AMALFI')) {
-                          discount = subtotal * 0.15;
-                          applied = true;
-                        } else if (codeUpper.includes('FREE') || codeUpper.includes('MARCUS') || codeUpper.includes('ICELAND')) {
-                          discount = subtotal * 0.20;
-                          applied = true;
-                        } else if (codeUpper.length > 0) {
-                          discount = subtotal * 0.05;
-                          applied = true;
-                        }
-
-                        if (applied) {
-                          setIsCouponApplied(true);
-                          setCouponDiscount(Number(discount.toFixed(2)));
-                          setCommissionAmount(Number((subtotal * 0.05).toFixed(2)));
-                        } else {
-                          alert("Invalid coupon code.");
-                        }
-                      }}
-                      style={{ padding: '0 16px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: 'white', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Apply
-                    </button>
-                  </div>
-                  {isCouponApplied && (
-                    <span style={{ fontSize: '10px', color: '#10b981', display: 'block', marginTop: '6px', fontWeight: 600 }}>
-                      ✓ Discount Code Applied! (5% commission allocated to sponsoring Creator)
-                    </span>
-                  )}
-                </div>
-
-                {/* Price Summary */}
-                <div style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '12px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                    <span style={{ color: 'var(--text-muted)' }}>${activeCheckoutDest.price} x 3 nights</span>
-                    <span>${activeCheckoutDest.price * 3}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                    <span style={{ color: 'var(--text-muted)' }}>Occupancy Taxes &amp; Fees (10%)</span>
-                    <span>${(activeCheckoutDest.price * 3 * 0.10).toFixed(2)}</span>
-                  </div>
-                  {isCouponApplied && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#10b981' }}>
-                      <span>Sponsor Code Discount</span>
-                      <span>-${couponDiscount}</span>
-                    </div>
-                  )}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '8px', fontWeight: 800 }}>
-                    <span>Total Price</span>
-                    <span style={{ color: 'white' }}>${(activeCheckoutDest.price * 3 * 1.10 - (isCouponApplied ? couponDiscount : 0)).toFixed(2)}</span>
-                  </div>
-
-                  {isCouponApplied && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: '#eab308', background: 'rgba(234,179,8,0.05)', padding: '6px 8px', borderRadius: '4px', border: '1px solid rgba(234,179,8,0.1)', marginTop: '4px' }}>
-                      <span>Vlogger Commission Paid:</span>
-                      <strong>${commissionAmount}</strong>
-                    </div>
-                  )}
-                </div>
-
-                {/* Actions */}
-                <div style={{ display: 'flex', gap: '12px', marginTop: '4px' }}>
-                  <button 
-                    onClick={() => {
-                      const total = activeCheckoutDest.price * 3 * 1.10 - (isCouponApplied ? couponDiscount : 0);
-                      
-                      // Write to local storage for Venture Dashboard tracking
-                      bookingsStore.update(bookings => [...bookings, {
-                        id: 'book-' + Date.now(),
-                        hotel: activeCheckoutDest.name,
-                        price: total,
-                        referralCode: isCouponApplied ? couponCode.toUpperCase() : 'DIRECT',
-                        commission: isCouponApplied ? commissionAmount : 0,
-                        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-                        guests: guestCount
-                      }]);
-                      
-                      setBookingSuccess(true);
-                    }}
-                    style={{ flex: 1, padding: '14px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '12px', color: 'white', fontWeight: 800, fontSize: '13px', cursor: 'pointer', boxShadow: '0 4px 15px rgba(29, 111, 209,0.3)' }}
-                  >
-                    Confirm &amp; Pay
-                  </button>
-                  <button 
-                    onClick={() => setActiveCheckoutDest(null)}
-                    style={{ padding: '14px 20px', background: 'transparent', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', color: 'white', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px 0' }}>
-                <span style={{ fontSize: '48px' }}>🎉</span>
-                <h3 style={{ fontSize: '20px', fontWeight: 900, margin: 0, color: 'white' }}>Booking Confirmed!</h3>
-                <p style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: '1.6', margin: 0 }}>
-                  Your stay at <strong>{activeCheckoutDest.name}</strong> is confirmed. A traveler referral credit voucher has been linked to your profile.
-                </p>
-                {isCouponApplied && (
-                  <div style={{ background: 'rgba(16,185,129,0.05)', border: '1px solid rgba(16,185,129,0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#34d399' }}>
-                    Sponsor discount code <strong>{couponCode.toUpperCase()}</strong> validated. A 5% marketing affiliate reward has been dispatched to the creator&apos;s wallet.
-                  </div>
-                )}
-                <button 
-                  onClick={() => {
-                    setActiveCheckoutDest(null);
-                    // trigger page refresh or custom event for dashboard tracking if needed
-                  }}
-                  style={{ width: '100%', padding: '12px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: 'white', fontWeight: 700, fontSize: '12px', cursor: 'pointer', marginTop: '12px' }}
-                >
-                  Done
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}

@@ -160,3 +160,110 @@ export const reviewDecisionSchema = z.object({
 export const verificationListSchema = z.object({
   status: z.enum(['pending', 'verified', 'rejected']).default('pending'),
 });
+
+// ---------------------------------------------------------------------------
+// Phase 4: business profile, offerings, offers, enquiries, reviews, reports
+// ---------------------------------------------------------------------------
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use 24-hour time, e.g. 09:30.');
+const dayHours = z.array(z.tuple([hhmm, hhmm])).max(3);
+export const openingHoursSchema = z
+  .object({ mon: dayHours, tue: dayHours, wed: dayHours, thu: dayHours, fri: dayHours, sat: dayHours, sun: dayHours })
+  .partial()
+  .strict();
+
+const imageItem = mediaItem.extend({ type: z.literal('image') });
+const phoneLike = trimmed(20).regex(/^\+?[0-9 ()-]{6,20}$/, 'Enter a valid phone number.');
+
+export const businessDetailsSchema = z.object({
+  description: trimmed(1000).optional(),
+  priceRange: z.number().int().min(1).max(4).nullable().optional(),
+  openingHours: openingHoursSchema.optional(),
+  amenities: z.array(trimmed(40).min(1)).max(30).optional(),
+  whatsapp: z.union([phoneLike, z.literal('')]).optional(),
+  photos: z.array(imageItem).max(12).optional(),
+});
+
+const money = z.number().min(0).max(10_000_000);
+export const offeringSchema = z
+  .object({
+    kind: z.enum(['package', 'room', 'menu_item', 'service']),
+    title: trimmed(120).min(1, 'Give it a name.'),
+    description: trimmed(1500).default(''),
+    priceFrom: money.nullable().optional(),
+    priceTo: money.nullable().optional(),
+    priceUnit: trimmed(30).optional(),
+    durationDays: z.number().int().min(1).max(60).nullable().optional(),
+    photos: z.array(imageItem).max(6).default([]),
+    isActive: z.boolean().default(true),
+  })
+  .refine((o) => o.priceTo == null || (o.priceFrom != null && o.priceTo >= o.priceFrom), {
+    message: 'The top of the price range must be at least the starting price.',
+    path: ['priceTo'],
+  });
+
+export const offerSchema = z
+  .object({
+    title: trimmed(100).min(1, 'Give the offer a title.'),
+    description: trimmed(600).default(''),
+    discountLabel: trimmed(40).optional(),
+    code: trimmed(30).regex(/^[A-Za-z0-9_-]*$/, 'Use letters, numbers, - or _.').optional(),
+    offeringId: z.string().uuid().nullable().optional(),
+    startsAt: z.string().datetime({ offset: true }).optional(),
+    endsAt: z.string().datetime({ offset: true }),
+  })
+  .refine((o) => new Date(o.endsAt).getTime() > Date.now(), { message: 'The end date must be in the future.', path: ['endsAt'] })
+  .refine((o) => new Date(o.endsAt).getTime() - Date.now() <= 180 * 86_400_000, { message: 'Offers can run for up to 180 days.', path: ['endsAt'] })
+  .refine((o) => !o.startsAt || new Date(o.startsAt) < new Date(o.endsAt), { message: 'The offer must start before it ends.', path: ['startsAt'] });
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-24.');
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+export const enquirySchema = z.object({
+  offeringId: z.string().uuid().nullable().optional(),
+  offerId: z.string().uuid().nullable().optional(),
+  travelDate: isoDate.refine((d) => d >= todayIso(), 'Pick today or a future date.').nullable().optional(),
+  nights: z.number().int().min(1).max(60).nullable().optional(),
+  adults: z.number().int().min(1).max(50).default(1),
+  children: z.number().int().min(0).max(50).default(0),
+  message: trimmed(1000).min(1, 'Tell them what you need.'),
+  contactPhone: z.union([phoneLike, z.literal('')]).optional(),
+});
+
+export const enquiryUpdateSchema = z.object({
+  status: z.enum(['replied', 'completed', 'declined']),
+  reply: trimmed(1000).optional(),
+});
+
+export const reviewSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  text: trimmed(2000).min(10, 'Write at least a sentence (10+ characters).'),
+  photos: z.array(imageItem).max(4).default([]),
+  visitedOn: isoDate.refine((d) => d <= todayIso(), 'The visit date can’t be in the future.').nullable().optional(),
+});
+
+export const reviewReplySchema = z.object({ reply: trimmed(1000).min(1, 'Write a reply.') });
+
+export const reportSchema = z.object({
+  targetType: z.enum(['review', 'post', 'comment', 'user']),
+  targetId: z.string().uuid(),
+  reason: z.enum(['spam', 'fake', 'offensive', 'harassment', 'misleading', 'other']),
+  details: trimmed(500).optional(),
+});
+
+export const businessEventSchema = z.object({
+  type: z.enum(['cta_click', 'offering_view', 'offer_view', 'website_click', 'promo_click']),
+  detail: z.string().regex(/^[a-z0-9_-]{1,40}$/).optional(),
+  postId: z.string().uuid().optional(),
+});
+
+export const promoteSchema = z.object({
+  postId: z.string().uuid(),
+  days: z.number().int().min(1).max(14),
+  cta: z.enum(['enquire', 'book', 'call', 'whatsapp', 'directions', 'website']).nullable().optional(),
+  offerId: z.string().uuid().nullable().optional(),
+});
+
+export const moderationSchema = z.object({
+  action: z.enum(['dismiss', 'hide', 'restore', 'remove']),
+  note: trimmed(500).optional(),
+});

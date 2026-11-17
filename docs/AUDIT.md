@@ -6,6 +6,28 @@ _Phase 2 input. Audited on 2026-11-16 from the code, `tsc` (passes), and ESLint 
 
 Each item has an ID so fixes and tests can reference it.
 
+## Status after Phase 4 — business rebuild (2026-11-17)
+
+Every business page now runs on real data; the old demo screens are gone.
+
+| Status | Item |
+|---|---|
+| ✅ Done and tested | **Business profile:** description, opening hours (with "Open now", including past-midnight hours), amenities, price range, WhatsApp, photo gallery, and packages / rooms / menu items / services with prices. |
+| ✅ Done and tested | **Actions on every business:** Enquire, Book (website, UTM-tagged), Call, WhatsApp, Directions, Website. Each tap is counted anonymously. |
+| ✅ Done and tested | **Offers** with an end date and optional code, and **promoted posts** (verified businesses, up to 3 at a time, up to 14 days, labelled "Promoted" with a button, at most once per person every 6 hours, never shown to followers or across blocks). |
+| ✅ Done and tested | **Enquiries (lead inbox):** travellers send dates, party size and a message; businesses reply, complete or decline; travellers see replies at `/enquiries`; notifications both ways. |
+| ✅ Done and tested | **Reviews:** stars, text and photos; one per traveller per business; "Verified visit" only from a completed enquiry; one public business reply; report button; moderators can hide (excluded from ratings and rankings). |
+| ✅ Done and tested | **Rankings:** separate leaderboards for agencies and for stays & food (Bayesian average, recency, volume, response rate, verified weight), recomputed hourly by pg_cron, public at `/businesses`, badge on profiles. Formula: `docs/RANKINGS.md`. |
+| ✅ Done and tested | **Analytics:** profile views, reach, impressions, followers, button clicks by type, enquiries, reply time, website visits, reviews per month, audience countries, per-post engagement; 7/30/90 days with change vs the previous period. Accessible charts with tables. |
+| ✅ Done and tested | **Moderation queue** at `/admin/reports`, grouped by item. |
+| ✅ Fixed (found this phase) | The traveller map's **"Instant Book"** and the trail's **"Partner deal"** took fake payments for invented hotels and showed "Booking confirmed". Removed; both now link to verified businesses. |
+| ✅ Fixed (found this phase) | Business accounts were always sent to the dashboard, so they **couldn't post or open messages**. Fixed. |
+| ✅ Fixed (found this phase) | **Playwright silently skipped test files** that OneDrive had synced (Node reports them as symlinks). Fixed in `playwright.config.ts`; the full suite runs again (30 tests). |
+| ✅ Removed | Demo-only business pages (listings, packages, bookings, sponsorships, ads, payments, team) and their localStorage demo data. |
+| ⏳ Next phase | **AI for businesses** (captions, review-reply suggestions, insight summaries) and "appearances in AI trip plans" need the AI provider key; they come with the AI trip planner. |
+| ⏳ Not built (needs your decision) | **Payments and bookings with payment:** every Indian payment gateway charges per transaction (no free tier). **Team accounts** (several staff on one business). Both are on the suggestions list. |
+| ⚠️ Known limit | Audience **demographics** beyond country aren't collected (Travora doesn't ask age or gender), so only countries are shown. |
+
 ## Status after Phase 3 — account model and signup (2026-11-17)
 
 | Status | Item |

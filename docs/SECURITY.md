@@ -71,6 +71,10 @@ Postgres-backed fixed-window rate limits (`check_rate_limit`), shared across ser
 | Uploads | 30 / hour per user |
 | Address search / reverse geocode | 30 / min per IP |
 | Username availability check | 60 / min per IP |
+| Enquiries | 10 / hour per user |
+| Reviews | 10 / hour per user |
+| Reports | 20 / hour per user |
+| Analytics events from browsers | 120 / min per user or IP |
 
 The limiter fails **open** if the database call errors, and logs the failure.
 
@@ -81,6 +85,16 @@ The limiter fails **open** if the database call errors, and logs the failure.
 ## 8. Audit log
 
 `audit_logs` records signup, login, failed login, logout, logout-all, account switch, saved-account removal, refresh-token reuse, password-reset request and completion, account-type and privacy changes — with user, IP and user agent.
+
+## 8b. Business features (Phase 4)
+
+- **Ownership on every write.** Owner routes (`/api/business/*`) take the business from the access token and filter every query by `business_id = me` (offerings, offers, enquiries, review replies, promotions). Tests confirm another business gets 404.
+- **Server-only trust signals.** "Verified visit" on a review is set by the server from a completed enquiry (a client-sent flag is ignored). Verification status, rankings and analytics can't be written by clients.
+- **Media.** Business, offering and review photos must be files that went through our upload pipeline (type sniffing, re-encode, EXIF/location stripped); foreign URLs are rejected.
+- **Anonymous analytics.** Events store a viewer key that is an HMAC of (viewer, business, day) with a server secret, so businesses get unique counts but can't identify people, and keys can't be linked across businesses or days. Profile views are counted once per viewer per 30 minutes and never for the owner. Clients can only send click/view events, never profile views or impressions. Events older than 400 days are deleted nightly.
+- **Promotions.** Only verified businesses; at most 3 at a time and 14 days each; never shown to the business itself, its followers or across a block; capped to once per viewer per 6 hours; clearly labelled "Promoted".
+- **Reviews and reports.** One review per traveller per business (DB constraint); businesses can't review; blocked users can't review or enquire. Reports are one per person per item; moderators resolve all reports for an item at once; hidden reviews leave ratings and rankings; all moderation is audit-logged.
+- **Enquiries** share a traveller's phone number only with that business, and only if the traveller types it.
 
 ## 9. Secrets
 
@@ -95,9 +109,10 @@ The limiter fails **open** if the database call errors, and logs the failure.
 
 ## 10. How it's tested
 
-- `npm test` — 54 unit tests (incl. signup step rules, the client payload matching the server schema, the GSTIN check digit, and the MapLibre worker version) (tokens, privacy rules, account transitions, upload sniffing + EXIF stripping, validation).
+- `npm test` — 72 unit tests (incl. signup step rules, the client payload matching the server schema, the GSTIN check digit, the MapLibre worker version, opening hours, prices and UTM links, verification rules, promotion slots and analytics aggregation) (tokens, privacy rules, account transitions, upload sniffing + EXIF stripping, validation).
 - `node tests/e2e/api-smoke.mjs` against a running server — 77 end-to-end checks on the real database, including forged tokens, filter injection, refresh-token theft, the old account-switch takeover, cross-site requests, disguised uploads and private-content leaks; plus username checks, geocoder input validation, business signup (pending, always public, pin required, GSTIN check digit), public profile privacy, and admin routes hidden from non-admins.
-- `npm run test:ui` — Playwright browser tests of the real UI on mobile (Pixel 7) and desktop Chrome: the traveller and business signup wizards (incl. map pin), Personal ↔ Creator switching with its confirmations, the locked privacy toggle, public profiles (counts, badges, private lock, follow requests), the full verification cycle (pending → rejected with note → resubmit → approved → verified badge and notification), httpOnly-only session that survives reload, no tokens in localStorage, login errors, and a published photo post rendering in the feed.
+- `npm run test:e2e:business` — 42 end-to-end business checks: profile content, offerings and offers, enquiries and replies, reviews and verified visits, cross-business IDOR attempts, reports and moderation, verification-gated promotions in the feed with the frequency cap, rankings, and analytics counting (deduplication, own visits excluded, no injected views).
+- `npm run test:ui` — Playwright browser tests (30, mobile + desktop, plus a GPU-only vector-map test) of the real UI on mobile (Pixel 7) and desktop Chrome: the traveller and business signup wizards (incl. map pin), Personal ↔ Creator switching with its confirmations, the locked privacy toggle, public profiles (counts, badges, private lock, follow requests), the full verification cycle (pending → rejected with note → resubmit → approved → verified badge and notification), httpOnly-only session that survives reload, no tokens in localStorage, login errors, a published photo post rendering in the feed, a business filling its profile and answering an enquiry, reviews with replies, and a promoted post labelled in a traveller’s feed.
 - Supabase security advisor: no warnings (only the intentional "RLS enabled, no policy" notices).
 
 ## 11. Known gaps / next steps

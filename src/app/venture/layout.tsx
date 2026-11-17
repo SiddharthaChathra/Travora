@@ -4,33 +4,18 @@ import React, { useEffect } from 'react';
 import VentureSidebar from '@/components/venture/VentureSidebar';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { useRouter, usePathname } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import AccountBadge from '@/components/account/AccountBadge';
 import styles from './venture.module.css';
 
 export default function VentureLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
-  const pathname = usePathname() || '';
 
-  // Identify public listing detail pages (e.g., /venture/listings/list-5)
-  const isPublicListingPage = pathname.startsWith('/venture/listings/') && 
-                              pathname.split('/').length === 4 &&
-                              !pathname.endsWith('/new') && 
-                              !pathname.includes('/edit');
 
   useEffect(() => {
-    if (!loading && !isPublicListingPage) {
-      if (!user || user.role !== 'business') {
-        router.push('/');
-      }
-    }
-  }, [user, loading, router, isPublicListingPage]);
-
-  // Bypass business layout wrapping for public travellers viewing listings
-  if (isPublicListingPage) {
-    return <>{children}</>;
-  }
+    if (!loading && (!user || user.role !== 'business')) router.push('/');
+  }, [user, loading, router]);
 
   if (loading) {
     return (
@@ -44,7 +29,7 @@ export default function VentureLayout({ children }: { children: React.ReactNode 
     return null;
   }
 
-  const businessName = user.businessProfile?.businessName || 'Venture Partner';
+  const businessName = user.businessProfile?.businessName || user.fullName;
 
   return (
     <div className="instagram-container" style={{ display: 'flex', minHeight: '100vh', width: '100%', background: 'var(--bg-gradient)' }}>

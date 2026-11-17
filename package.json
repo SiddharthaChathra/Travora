@@ -10,7 +10,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:ui": "playwright test",
-    "test:e2e": "node tests/e2e/api-smoke.mjs"
+    "test:e2e": "node tests/e2e/api-smoke.mjs",
+    "test:e2e:business": "node tests/e2e/business-smoke.mjs",
+    "seed:demo": "node scripts/seed-demo-business.mjs"
   },
   "dependencies": {
     "@maplibre/maplibre-gl-leaflet": "0.1.4",

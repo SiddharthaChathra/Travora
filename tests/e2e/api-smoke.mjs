@@ -70,6 +70,7 @@ const signup = (b, username, extra = {}) =>
 
 async function main() {
   console.log(`Smoke run ${run} against ${BASE}\n`);
+  await resetRateLimits(); // other suites may already have used this hour's signups
   const alice = new Browser();
   const bob = new Browser();
   const aliceName = `smoke_a_${run}`;

@@ -12,6 +12,10 @@ export const LIMITS = {
   message: { limit: 60, windowSeconds: 60 },
   geocode: { limit: 30, windowSeconds: 60 },
   usernameCheck: { limit: 60, windowSeconds: 60 },
+  enquiry: { limit: 10, windowSeconds: 60 * 60 },
+  review: { limit: 10, windowSeconds: 60 * 60 },
+  report: { limit: 20, windowSeconds: 60 * 60 },
+  event: { limit: 120, windowSeconds: 60 },
 } as const;
 
 /** Postgres-backed fixed-window limiter (works across serverless instances on the free tier). */
@@ -28,4 +32,17 @@ export async function rateLimit(bucket: keyof typeof LIMITS, identity: string) {
     return;
   }
   if (data === false) throw tooManyRequests();
+}
+
+/**
+ * True the first time `key` is seen within the window, false after that (used to count a
+ * profile view once per viewer per half hour). Never throws; on errors it says "first".
+ */
+export async function firstInWindow(key: string, windowSeconds: number): Promise<boolean> {
+  const { data, error } = await db().rpc('check_rate_limit', { p_key: `once:${key}`, p_limit: 1, p_window_seconds: windowSeconds });
+  if (error) {
+    console.error('[rate-limit] once-check failed:', error);
+    return true;
+  }
+  return data !== false;
 }

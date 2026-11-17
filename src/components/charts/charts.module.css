@@ -1,0 +1,41 @@
+/* Single-series charts. Mark colour validated: #1D6FD1 on #FFFFFF (light), #4F95F0 on #142233 (dark). */
+.chart {
+  --mark: #1d6fd1;
+  --mark-soft: rgba(29, 111, 209, 0.12);
+  --grid: rgba(29, 43, 58, 0.08);
+  --axis: rgba(29, 43, 58, 0.55);
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+:global([data-theme='dark']) .chart {
+  --mark: #4f95f0;
+  --mark-soft: rgba(79, 149, 240, 0.16);
+  --grid: rgba(234, 243, 251, 0.08);
+  --axis: rgba(234, 243, 251, 0.6);
+}
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.title { margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary); }
+.total { font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.svgWrap { position: relative; }
+.svg { display: block; width: 100%; height: auto; overflow: visible; }
+.svg:focus-visible { outline: 3px solid var(--input-focus-glow); outline-offset: 4px; border-radius: 8px; }
+.gridLine { stroke: var(--grid); stroke-width: 1; }
+.axisText { fill: var(--axis); font-size: 11px; font-variant-numeric: tabular-nums; }
+.line { fill: none; stroke: var(--mark); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.area { fill: var(--mark-soft); }
+.bar { fill: var(--mark); }
+.barDim { fill: var(--mark); opacity: 0.45; }
+.cross { stroke: var(--axis); stroke-width: 1; stroke-dasharray: 3 3; }
+.dot { fill: var(--mark); stroke: var(--card-bg); stroke-width: 2; }
+.tooltip {
+  position: absolute; pointer-events: none; transform: translate(-50%, calc(-100% - 10px));
+  background: var(--text-primary); color: var(--card-bg); font-size: 12px; font-weight: 600; line-height: 1.35;
+  padding: 6px 9px; border-radius: 8px; white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); z-index: 2;
+}
+.tooltip span { display: block; font-weight: 500; opacity: 0.8; }
+.tableToggle { justify-self: start; font: inherit; font-size: 12px; font-weight: 600; color: var(--primary); background: none; border: 0; padding: 4px 0; cursor: pointer; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th, .table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--card-border); }
+.table td:last-child, .table th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.empty { margin: 0; padding: 24px 0; text-align: center; font-size: 13px; color: var(--text-muted); }

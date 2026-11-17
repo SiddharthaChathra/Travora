@@ -1,16 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AccountBadge from '@/components/account/AccountBadge';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api-client';
 import type { AccountKind } from '@/lib/account-types';
+import BusinessSections, { type PublicBusiness } from '@/components/business/BusinessSections';
 import styles from './profile.module.css';
 
-const LocationPicker = dynamic(() => import('@/components/forms/LocationPicker'), { ssr: false });
 
 interface Profile {
   id: string;
@@ -30,17 +29,7 @@ interface Profile {
   followsYou: boolean;
   canViewContent: boolean;
   mutualFollowers: { sample: string[]; total: number };
-  business: null | {
-    businessType: 'agency' | 'hotel' | 'restaurant';
-    businessName: string;
-    verificationStatus: 'unverified' | 'pending' | 'verified' | 'rejected';
-    phone: string;
-    address: string;
-    latitude: number | null;
-    longitude: number | null;
-    websiteUrl: string | null;
-    bookingModel: 'direct' | 'redirect';
-  };
+  business: null | PublicBusiness;
 }
 
 interface Post {
@@ -156,7 +145,6 @@ export default function ProfileView({ username }: { username: string }) {
   const b = profile.business;
   const website = safeUrl(profile.websiteUrl ?? b?.websiteUrl ?? null);
   const followLabel = profile.followStatus === 'accepted' ? 'Following' : profile.followStatus === 'pending' ? 'Requested' : profile.followsYou ? 'Follow back' : 'Follow';
-  const hasPin = b && b.latitude !== null && b.longitude !== null;
 
   return (
     <main className={styles.page}>
@@ -255,7 +243,7 @@ export default function ProfileView({ username }: { username: string }) {
               </button>
               {user && (
                 <Link href={`/?tab=messages&to=${profile.username}`} className={styles.secondaryBtn}>
-                  {b?.bookingModel === 'direct' ? 'Send enquiry' : 'Message'}
+                  Message
                 </Link>
               )}
             </>
@@ -263,37 +251,7 @@ export default function ProfileView({ username }: { username: string }) {
         </div>
       </section>
 
-      {b && (
-        <section className={styles.business} aria-label="Business details">
-          <dl>
-            <div>
-              <dt>Address</dt>
-              <dd>{b.address}</dd>
-            </div>
-            <div>
-              <dt>Contact</dt>
-              <dd>
-                <a href={`tel:${b.phone.replace(/[^+0-9]/g, '')}`}>{b.phone}</a>
-              </dd>
-            </div>
-          </dl>
-          {hasPin && (
-            <>
-              <LocationPicker readOnly latitude={b.latitude} longitude={b.longitude} onPick={() => {}} label={`Map showing ${b.businessName}`} />
-              <div className={styles.businessLinks}>
-                <a href={`https://www.openstreetmap.org/directions?to=${b.latitude}%2C${b.longitude}`} target="_blank" rel="noreferrer">
-                  Get directions ↗
-                </a>
-                {b.bookingModel === 'redirect' && website && (
-                  <a href={website} target="_blank" rel="noreferrer nofollow">
-                    Book on their website ↗
-                  </a>
-                )}
-              </div>
-            </>
-          )}
-        </section>
-      )}
+      {b && <BusinessSections username={profile.username} business={b} isMe={profile.isMe} onChanged={() => setReloadKey((k) => k + 1)} />}
 
       <div className={styles.tabs} role="tablist" aria-label="Content">
         {TABS.map(([value, label]) => (

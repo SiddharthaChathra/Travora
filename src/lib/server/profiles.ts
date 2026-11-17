@@ -26,6 +26,12 @@ interface BusinessRow {
   longitude: number | null;
   website_url: string | null;
   booking_model: 'direct' | 'redirect';
+  description: string | null;
+  price_range: number | null;
+  opening_hours: Record<string, [string, string][]>;
+  amenities: string[];
+  whatsapp: string | null;
+  photos: { url: string; type: 'image' }[];
   verification_status: 'unverified' | 'pending' | 'verified' | 'rejected';
 }
 
@@ -73,13 +79,14 @@ export async function publicProfile(username: string, viewerId: string | null) {
     user.role === 'business'
       ? db()
           .from('business_profiles')
-          .select('business_type, business_name, phone, address, latitude, longitude, website_url, booking_model, verification_status')
+          .select('business_type, business_name, phone, address, latitude, longitude, website_url, booking_model, verification_status, description, price_range, opening_hours, amenities, whatsapp, photos')
           .eq('user_id', user.id)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     mutualFollowers(viewerId, user.id),
   ]);
   const b = must(business) as BusinessRow | null;
+  const [ratingSummary, ranking] = b ? await Promise.all([reviewSummary(user.id), businessRank(user.id)]) : [null, null];
 
   return {
     id: user.id,
@@ -112,6 +119,14 @@ export async function publicProfile(username: string, viewerId: string | null) {
           longitude: b.longitude,
           websiteUrl: b.website_url,
           bookingModel: b.booking_model,
+          description: b.description,
+          priceRange: b.price_range,
+          openingHours: b.opening_hours,
+          amenities: b.amenities,
+          whatsapp: b.whatsapp,
+          photos: b.photos,
+          rating: ratingSummary,
+          ranking,
         }
       : null,
   };
@@ -135,4 +150,24 @@ async function mutualFollowers(viewerId: string | null, ownerId: string) {
       .limit(200),
   ) as unknown as { follower_id: string; users: { username: string } | null }[];
   return { sample: rows.slice(0, 2).map((r) => r.users?.username ?? '').filter(Boolean), total: rows.length };
+}
+
+/** Average rating, count and the 1–5 star distribution of visible reviews. */
+export async function reviewSummary(businessId: string) {
+  const rows = must(await db().from('reviews').select('rating').eq('business_id', businessId).eq('status', 'visible').limit(5000)) as { rating: number }[];
+  const distribution = [0, 0, 0, 0, 0];
+  for (const r of rows) distribution[r.rating - 1] += 1;
+  const count = rows.length;
+  const average = count ? Math.round((rows.reduce((t, r) => t + r.rating, 0) / count) * 10) / 10 : null;
+  return { average, count, distribution };
+}
+
+/** Position in the business leaderboard (verified businesses only; refreshed hourly). */
+export async function businessRank(businessId: string) {
+  const row = must(await db().from('business_rankings').select('rank, category').eq('business_id', businessId).maybeSingle()) as
+    | { rank: number; category: 'agency' | 'stay_food' }
+    | null;
+  if (!row) return null;
+  const total = await count(db().from('business_rankings').select('business_id', { count: 'exact', head: true }).eq('category', row.category));
+  return { rank: row.rank, category: row.category, total };
 }

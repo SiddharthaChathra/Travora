@@ -434,11 +434,14 @@ export default function Home() {
   const [showAddAccount, setShowAddAccount] = useState(searchParams?.get('action') === 'add_account');
 
 
+  // Businesses land on their dashboard, but can still open the social app on purpose
+  // (e.g. /?tab=create to post, /?tab=messages for direct messages).
+  // Read the URL when deciding (after navigation commits), not during render: on in-app
+  // navigation the new page can render before the address bar has changed.
   useEffect(() => {
-    if (!loading && user && !showAddAccount) {
-      if (user.role === 'business') {
-        router.push('/venture/dashboard');
-      }
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    if (!loading && user && !showAddAccount && user.role === 'business' && !requestedTab) {
+      router.push('/venture/dashboard');
     }
   }, [user, loading, router, showAddAccount]);
 
@@ -1585,6 +1588,8 @@ export default function Home() {
     caption: string;
     hashtags: string[];
     likesCount: number;
+    /** Set for promoted posts from verified businesses (labelled in the feed). */
+    promoted?: { cta: string | null } | null;
     comments: { id: string; username: string; text: string }[];
     image?: string;
     title?: string;
@@ -1798,6 +1803,7 @@ export default function Home() {
     likes: number;
     likedByMe: boolean;
     savedByMe: boolean;
+    promoted?: { cta: string | null; offerId: string | null } | null;
   };
 
   /** Fetches a feed page (no state changes; callers apply the result). */
@@ -1816,6 +1822,7 @@ export default function Home() {
       caption: post.caption,
       hashtags: post.tags.map(t => `#${t}`),
       likesCount: post.likes,
+      promoted: post.promoted ?? null,
       comments: []
     }));
     return { mapped, nextCursor: data.nextCursor, raw: data.feed };
@@ -4659,6 +4666,9 @@ export default function Home() {
                                   </div>
                                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
                                     <button type="button" className="post-card-username" onClick={() => openUserProfile(post.username)} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer' }}>{post.username}</button>
+                                    {post.promoted && (
+                                      <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Promoted</span>
+                                    )}
                                     <span className="post-card-location" onClick={() => setActiveMapPostId(prev => prev === post.id ? null : post.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" /><circle cx="12" cy="10" r="3" /></svg>
                                       {post.location}
@@ -4833,6 +4843,24 @@ export default function Home() {
                                   </svg>
                                 </button>
                               </div>
+
+                              {post.promoted && (
+                                <a
+                                  href={`/u/${encodeURIComponent(post.username)}${post.promoted.cta === 'enquire' || post.promoted.cta === 'book' || !post.promoted.cta ? '?action=enquire' : ''}`}
+                                  onClick={() => {
+                                    void fetch(`/api/users/${encodeURIComponent(post.username)}/events`, {
+                                      method: 'POST',
+                                      keepalive: true,
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ type: 'promo_click', detail: post.promoted?.cta ?? 'enquire', postId: post.id }),
+                                    }).catch(() => {});
+                                  }}
+                                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '6px 0', padding: '10px 14px', borderRadius: '12px', background: 'var(--primary)', color: '#ffffff', fontWeight: 700, fontSize: '14px', textDecoration: 'none' }}
+                                >
+                                  {({ enquire: 'Enquire', book: 'Book now', call: 'Call', whatsapp: 'WhatsApp', directions: 'Get directions', website: 'Visit website' } as Record<string, string>)[post.promoted.cta ?? 'enquire'] ?? 'Learn more'}
+                                  <span aria-hidden="true">›</span>
+                                </a>
+                              )}
 
                               {/* Caption */}
                               <div className="post-card-caption-section" style={{ padding: 0, marginTop: '4px' }}>

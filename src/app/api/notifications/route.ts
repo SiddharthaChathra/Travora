@@ -12,6 +12,10 @@ const TEXT: Record<string, string> = {
   message: 'sent you a message.',
   business_verified: 'verified your business. Your profile now shows the verified badge.',
   business_rejected: 'couldn’t verify your business yet. Open your dashboard to see what to fix.',
+  enquiry: 'sent you an enquiry.',
+  enquiry_reply: 'replied to your enquiry.',
+  review: 'reviewed your business.',
+  review_reply: 'replied to your review.',
 };
 
 /** Review notices come from Travora, not from the individual reviewer’s account. */
