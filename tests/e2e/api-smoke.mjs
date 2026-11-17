@@ -285,13 +285,32 @@ async function main() {
   const bizName = `smoke_biz_${run}`;
   r = await signup(biz, bizName, {
     role: 'business',
-    businessProfile: { businessName: 'Smoke Stay', businessType: 'hotel', registrationNumber: 'REG-1', gstNumber: '29abcde1234f1z5', phone: '+91 98450 00000', address: 'Beach Road, Malpe', latitude: 13.35, longitude: 74.7, bookingModel: 'direct' },
+    businessProfile: { businessName: 'Smoke Stay', businessType: 'hotel', registrationNumber: 'REG-1', gstNumber: '29abcde1234f1zw', phone: '+91 98450 00000', address: 'Beach Road, Malpe', latitude: 13.35, longitude: 74.7, bookingModel: 'direct' },
   });
   check('business signup → 201, public, pending verification', r.status === 201 && r.json.user?.isPrivate === false && r.json.user?.businessProfile?.verificationStatus === 'pending', JSON.stringify(r.json.user?.businessProfile ?? r.json));
   r = await biz.call('PUT', '/api/user/privacy', { isPrivate: true });
   check('business cannot go private', r.status >= 400, `${r.status}`);
   r = await signup(new Browser(), `smoke_nopin_${run}`, { role: 'business', businessProfile: { businessName: 'No Pin', businessType: 'agency', registrationNumber: 'R', phone: '+91 98450 00000', address: 'Somewhere' } });
   check('business signup without a map pin → 400', r.status === 400, `${r.status}`);
+  r = await signup(new Browser(), `smoke_badgst_${run}`, { role: 'business', businessProfile: { businessName: 'Bad GST', businessType: 'agency', registrationNumber: 'R', gstNumber: '29ABCDE1234F1Z5', phone: '+91 98450 00000', address: 'Somewhere far', latitude: 13, longitude: 74 } });
+  check('GSTIN with a wrong check digit → 400', r.status === 400 && JSON.stringify(r.json).includes('typo'), JSON.stringify(r.json.details));
+
+  console.log('\nPublic profiles and verification (Phase 3)');
+  const visitor = new Browser();
+  r = await visitor.call('GET', `/api/users/${aliceName}`);
+  check('private profile header is public, content is not', r.status === 200 && r.json.profile?.canViewContent === false && r.json.profile?.counts && !('email' in r.json.profile), JSON.stringify(r.json.profile ?? r.json));
+  r = await visitor.call('GET', `/api/users/${aliceName}/posts`);
+  check('private profile posts are locked for strangers', r.status === 200 && r.json.locked === true && r.json.posts.length === 0);
+  r = await visitor.call('GET', '/api/users/nobody_here_zz');
+  check('unknown profile → 404', r.status === 404, `${r.status}`);
+  r = await visitor.call('GET', `/api/users/${bizName}`);
+  check('business profile shows type, contact and pending status, not registration/GST', r.json.profile?.business?.verificationStatus === 'pending' && r.json.profile.business.phone && !JSON.stringify(r.json).includes('29ABCDE'), JSON.stringify(r.json.profile?.business));
+  r = await biz.call('GET', '/api/admin/verifications');
+  check('admin queue hidden from non-admins (404)', r.status === 404, `${r.status}`);
+  r = await biz.call('POST', `/api/admin/verifications/${r.json?.profile?.id ?? '00000000-0000-0000-0000-000000000000'}`, { decision: 'approve' });
+  check('non-admin cannot approve (404)', r.status === 404, `${r.status}`);
+  r = await alice.call('PUT', '/api/business/profile', { businessType: 'agency', businessName: 'X', registrationNumber: 'R', phone: '+91 98450 00000', address: 'Somewhere far', latitude: 1, longitude: 1 });
+  check('travellers have no business profile to edit', r.status === 403, `${r.status}`);
 
   console.log('\nLogout');
   r = await alice.call('POST', '/api/auth/logout');

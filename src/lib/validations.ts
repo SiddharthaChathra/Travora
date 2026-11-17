@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GSTIN_MESSAGES, gstinProblem } from './gstin';
 
 const trimmed = (max: number) => z.string().trim().max(max);
 
@@ -33,7 +34,10 @@ export const gstSchema = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'Enter a valid 15-character GSTIN.');
+  .superRefine((g, ctx) => {
+    const problem = gstinProblem(g);
+    if (problem) ctx.addIssue({ code: 'custom', message: GSTIN_MESSAGES[problem] });
+  });
 
 export const businessProfileSchema = z.object({
   businessType: z.enum(['agency', 'hotel', 'restaurant']),
@@ -146,4 +150,13 @@ export const uploadCompleteSchema = z.object({
 export const feedQuerySchema = z.object({
   cursor: z.string().datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const reviewDecisionSchema = z.object({
+  decision: z.enum(['approve', 'reject', 'revoke']),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const verificationListSchema = z.object({
+  status: z.enum(['pending', 'verified', 'rejected']).default('pending'),
 });

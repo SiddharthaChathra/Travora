@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Logo from '@/components/Logo';
 import { motion } from 'framer-motion';
+import styles from '@/app/venture/venture.module.css';
 
 interface SidebarItem {
   id: string;
@@ -138,6 +139,7 @@ export default function VentureSidebar() {
   ];
 
   return (
+    <>
     <aside className="instagram-sidebar" style={{ position: 'fixed', left: 0, top: 0, bottom: 0, zIndex: 100, background: 'var(--left-pane-bg)', borderRight: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '24px 12px 12px 12px', transition: 'width 0.35s ease' }}>
       <div className="instagram-sidebar-logo-container">
         <span className="instagram-sidebar-logo-icon" style={{ flexShrink: 0 }}>
@@ -211,5 +213,19 @@ export default function VentureSidebar() {
         </Link>
       </div>
     </aside>
+
+    {/* Phones: the sidebar is hidden, so the same sections become a scrollable bottom tab bar. */}
+    <nav className={styles.mobileTabs} aria-label="Business sections">
+      {menuItems.map((item) => {
+        const isActive = pathname.startsWith(item.href);
+        return (
+          <Link key={item.id} href={item.href} className={`${styles.tab} ${isActive ? styles.tabOn : ''}`} aria-current={isActive ? 'page' : undefined}>
+            <span aria-hidden="true">{item.icon}</span>
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+    </>
   );
 }

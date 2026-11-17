@@ -119,7 +119,7 @@ export async function findUserByUsername(username: string) {
 export async function notify(
   userId: string,
   actorId: string,
-  type: 'like' | 'comment' | 'follow' | 'follow_request' | 'follow_accepted' | 'message',
+  type: 'like' | 'comment' | 'follow' | 'follow_request' | 'follow_accepted' | 'message' | 'business_verified' | 'business_rejected',
   postId?: string,
 ) {
   if (userId === actorId) return;

@@ -12,6 +12,7 @@ import {
   ACCOUNT_KINDS,
   EMPTY_DRAFT,
   passwordChecks,
+  REGISTRATION_LABEL,
   signupPayload,
   stepErrors,
   stepsFor,
@@ -35,12 +36,6 @@ const STEP_TITLES: Record<SignupStep, string> = {
   business: 'About your business',
   location: 'Where are you?',
   profile: 'Create your login',
-};
-
-const REGISTRATION_LABEL: Record<BusinessKind, string> = {
-  agency: 'Tourism or trade licence number',
-  hotel: 'Hotel registration or trade licence number',
-  restaurant: 'FSSAI licence number',
 };
 
 const PASSWORD_RULES: [keyof ReturnType<typeof passwordChecks>, string][] = [
@@ -245,7 +240,7 @@ export default function SignupWizard() {
                 <span>
                   GSTIN <small>(optional)</small>
                 </span>
-                <input {...fieldProps('gstNumber')} value={draft.gstNumber} onChange={(e) => set('gstNumber', e.target.value.toUpperCase())} placeholder="e.g. 29ABCDE1234F1Z5" maxLength={15} autoCapitalize="characters" />
+                <input {...fieldProps('gstNumber')} value={draft.gstNumber} onChange={(e) => set('gstNumber', e.target.value.toUpperCase())} placeholder="e.g. 29ABCDE1234F1ZW" maxLength={15} autoCapitalize="characters" />
                 {fieldError('gstNumber')}
               </label>
               <label className={styles.field}>

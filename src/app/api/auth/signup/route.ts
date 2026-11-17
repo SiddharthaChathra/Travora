@@ -56,7 +56,7 @@ export const POST = route(async (req) => {
 
   // Businesses submit registration details at signup; they wait for review.
   if (input.role === 'business') {
-    const { error: statusError } = await db().from('business_profiles').update({ verification_status: 'pending' }).eq('user_id', userId as string);
+    const { error: statusError } = await db().from('business_profiles').update({ verification_status: 'pending', submitted_at: new Date().toISOString() }).eq('user_id', userId as string);
     if (statusError) console.error('[signup] could not mark business pending:', statusError);
   }
 

@@ -12831,3 +12831,8 @@ input:checked + .slider:before {
 [data-theme='dark'] .tv-map-tiles {
   filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7);
 }
+[data-theme='dark'] .leaflet-control-attribution {
+  background: rgba(13, 23, 36, 0.82) !important;
+  color: #a9b8c9;
+}
+[data-theme='dark'] .leaflet-control-attribution a { color: #7fb3ff; }

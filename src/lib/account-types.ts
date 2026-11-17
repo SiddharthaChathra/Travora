@@ -8,6 +8,8 @@
  *   agency | hotel | restaurant
  */
 
+import { GSTIN_MESSAGES, gstinProblem } from './gstin';
+
 export type Role = 'traveller' | 'business';
 export type TravellerKind = 'normal' | 'vlogger';
 export type BusinessKind = 'agency' | 'hotel' | 'restaurant';
@@ -124,7 +126,6 @@ export const passwordChecks = (pw: string) => ({
 
 const USERNAME_RE = /^[a-z0-9._]{3,30}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const GST_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const PHONE_RE = /^\+?[0-9 ()-]{6,20}$/;
 
 /**
@@ -138,7 +139,8 @@ export function stepErrors(step: SignupStep, d: SignupDraft): Partial<Record<key
   if (step === 'business') {
     if (!d.businessName.trim()) e.businessName = 'Enter your business name.';
     if (!d.registrationNumber.trim()) e.registrationNumber = 'Enter your registration or licence number.';
-    if (d.gstNumber.trim() && !GST_RE.test(d.gstNumber.trim().toUpperCase())) e.gstNumber = 'Enter a valid 15-character GSTIN, or leave it empty.';
+    const gstProblem = d.gstNumber.trim() ? gstinProblem(d.gstNumber) : null;
+    if (gstProblem) e.gstNumber = GSTIN_MESSAGES[gstProblem];
     if (!PHONE_RE.test(d.businessPhone.trim())) e.businessPhone = 'Enter a contact number travellers can call.';
     if (d.websiteUrl.trim() && !/^https?:\/\/\S+\.\S+/i.test(d.websiteUrl.trim())) e.websiteUrl = 'Enter a full link starting with https://';
   }
@@ -186,3 +188,48 @@ export function signupPayload(d: SignupDraft) {
     },
   };
 }
+
+/** What the registration number is called for each kind of business (India). */
+export const REGISTRATION_LABEL: Record<BusinessKind, string> = {
+  agency: 'Tourism or trade licence number',
+  hotel: 'Hotel registration or trade licence number',
+  restaurant: 'FSSAI licence number',
+};
+
+/** Saved business details, as returned in the client user. */
+export interface BusinessDetails {
+  businessType: BusinessKind;
+  businessName: string;
+  registrationNumber: string;
+  gstNumber?: string | null;
+  phone: string;
+  address: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  websiteUrl?: string | null;
+  bookingModel: 'direct' | 'redirect';
+}
+
+/** A form draft prefilled from saved business details (for editing and resubmitting). */
+export function draftFromBusiness(b: BusinessDetails): SignupDraft {
+  return {
+    ...EMPTY_DRAFT,
+    role: 'business',
+    kind: b.businessType,
+    businessName: b.businessName,
+    registrationNumber: b.registrationNumber,
+    gstNumber: b.gstNumber ?? '',
+    businessPhone: b.phone,
+    websiteUrl: b.websiteUrl ?? '',
+    bookingModel: b.bookingModel,
+    address: b.address,
+    latitude: b.latitude ?? null,
+    longitude: b.longitude ?? null,
+  };
+}
+
+/** Errors for the business details form (the business + location steps together). */
+export const businessDetailsErrors = (d: SignupDraft) => ({ ...stepErrors('business', d), ...stepErrors('location', d) });
+
+/** Request body for PUT /api/business/profile. */
+export const businessDetailsPayload = (d: SignupDraft) => (signupPayload(d) as { businessProfile: Record<string, unknown> }).businessProfile;

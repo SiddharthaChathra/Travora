@@ -28,7 +28,7 @@ describe('signup validation', () => {
         businessType: 'restaurant',
         businessName: 'Coastal Kitchen',
         registrationNumber: 'FSSAI-1234',
-        gstNumber: '29abcde1234f1z5',
+        gstNumber: '29abcde1234f1zw',
         phone: '+91 98450 00000',
         address: 'Beach Road, Udupi, Karnataka',
         latitude: 13.34,
@@ -36,7 +36,7 @@ describe('signup validation', () => {
       },
     });
     expect(r.success).toBe(true);
-    if (r.success) expect(r.data.businessProfile?.gstNumber).toBe('29ABCDE1234F1Z5');
+    if (r.success) expect(r.data.businessProfile?.gstNumber).toBe('29ABCDE1234F1ZW');
   });
 });
 
@@ -56,7 +56,7 @@ describe('field rules', () => {
   });
 
   it('validates GSTIN format', () => {
-    expect(gstSchema.safeParse('29ABCDE1234F1Z5').success).toBe(true);
+    expect(gstSchema.safeParse('29ABCDE1234F1ZW').success).toBe(true);
     expect(gstSchema.safeParse('INVALIDGST').success).toBe(false);
   });
 

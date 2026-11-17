@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import Logo from '@/components/Logo';
 import { useTheme } from '@/context/ThemeContext';
+import { useAuth } from '@/context/AuthContext';
 
 // Static imports of all 26 settings subpages for instant dev compiling & loading
 import AccessibilityPage from './accessibility/page';
@@ -52,6 +53,7 @@ export default function SettingsLandingPage() {
   const router = useRouter();
   const pathname = usePathname();
   const { theme } = useTheme();
+  const { user } = useAuth();
   const viewFromPath = (path: string | null) => {
     const slug = path?.split('/').pop();
     return slug && slug !== 'settings' ? slug : null;
@@ -428,6 +430,27 @@ export default function SettingsLandingPage() {
     }
   ];
 
+  // Staff-only tools (the flag is checked again by the server on every admin request).
+  if (user?.isAdmin) {
+    sections.push({
+      title: 'Travora staff',
+      rows: [
+        {
+          id: 'admin-verifications',
+          title: 'Business verification',
+          description: 'Review businesses waiting for verification',
+          path: '/admin/verifications',
+          icon: (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <polyline points="9 12 11 14 15 10" />
+            </svg>
+          ),
+        },
+      ],
+    });
+  }
+
   // Filtering sections based on search query
   const filteredSections = sections
     .map(section => {
@@ -580,6 +603,10 @@ export default function SettingsLandingPage() {
                 <div
                   key={row.id}
                   onClick={() => {
+                    if (!row.path.startsWith('/settings')) {
+                      router.push(row.path);
+                      return;
+                    }
                     setActiveView(row.id);
                     window.history.pushState(null, '', row.path);
                   }}

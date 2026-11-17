@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
 import { apiFetch } from '@/lib/api-client';
 import styles from './LocationPicker.module.css';
-import { OSM_ATTRIBUTION, OSM_TILES } from '@/lib/map-tiles';
+import { addBasemap, type Basemap } from '@/lib/map-tiles';
+import { useTheme } from '@/context/ThemeContext';
 
 interface Place {
   label: string;
@@ -18,6 +19,10 @@ interface LocationPickerProps {
   onPick: (lat: number, lon: number) => void;
   /** Called with the address found for a dropped pin (the user decides whether to use it). */
   onAddressSuggestion?: (address: string) => void;
+  /** Show the pin only: no search, tapping or dragging. */
+  readOnly?: boolean;
+  /** Accessible label for the map. */
+  label?: string;
 }
 
 const INDIA = { lat: 20.59, lon: 78.96, zoom: 4 };
@@ -35,7 +40,10 @@ const pinIcon = (L: typeof Leaflet) =>
  * Map for choosing a business location: search an address, tap the map, drag
  * the pin, or use the device location. Leaflet loads only when this mounts.
  */
-export default function LocationPicker({ latitude, longitude, onPick, onAddressSuggestion }: LocationPickerProps) {
+export default function LocationPicker({ latitude, longitude, onPick, onAddressSuggestion, readOnly = false, label }: LocationPickerProps) {
+  const { theme } = useTheme();
+  const basemapRef = useRef<Basemap | null>(null);
+  const themeRef = useRef(theme);
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
   const markerRef = useRef<Leaflet.Marker | null>(null);
@@ -50,7 +58,13 @@ export default function LocationPicker({ latitude, longitude, onPick, onAddressS
   useEffect(() => {
     onPickRef.current = onPick;
     onSuggestRef.current = onAddressSuggestion;
+    themeRef.current = theme;
   });
+
+  // Follow the app theme (light/dark map style).
+  useEffect(() => {
+    basemapRef.current?.setDark(theme === 'dark');
+  }, [theme]);
 
   // Create the map once.
   useEffect(() => {
@@ -60,9 +74,16 @@ export default function LocationPicker({ latitude, longitude, onPick, onAddressS
       leafletRef.current = L;
       const start = latitude !== null && longitude !== null ? { lat: latitude, lon: longitude, zoom: PIN_ZOOM } : INDIA;
       const map = L.map(mapEl.current, { zoomControl: true, attributionControl: true }).setView([start.lat, start.lon], start.zoom);
-      L.tileLayer(OSM_TILES, { maxZoom: 19, attribution: OSM_ATTRIBUTION, className: 'tv-map-tiles' }).addTo(map);
-      map.on('click', (e: Leaflet.LeafletMouseEvent) => placePin(e.latlng.lat, e.latlng.lng, true));
+      addBasemap(L, map, { dark: themeRef.current === 'dark' }).then((b) => {
+        if (cancelled) b.remove();
+        else basemapRef.current = b;
+      });
+      if (!readOnly) map.on('click', (e: Leaflet.LeafletMouseEvent) => placePin(e.latlng.lat, e.latlng.lng, true));
       mapRef.current = map;
+      // Re-measure when the container changes size (layout settling, rotation), or tiles leave gaps.
+      const resize = new ResizeObserver(() => map.invalidateSize());
+      resize.observe(mapEl.current);
+      map.once('unload', () => resize.disconnect());
       if (latitude !== null && longitude !== null) placePin(latitude, longitude, false);
     });
     return () => {
@@ -70,6 +91,7 @@ export default function LocationPicker({ latitude, longitude, onPick, onAddressS
       mapRef.current?.remove();
       mapRef.current = null;
       markerRef.current = null;
+      basemapRef.current = null;
     };
     // The map is created once; later pin changes go through placePin.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -80,7 +102,7 @@ export default function LocationPicker({ latitude, longitude, onPick, onAddressS
     const map = mapRef.current;
     if (!L || !map) return;
     if (!markerRef.current) {
-      markerRef.current = L.marker([lat, lon], { draggable: true, icon: pinIcon(L), keyboard: true, title: 'Business location' }).addTo(map);
+      markerRef.current = L.marker([lat, lon], { draggable: !readOnly, icon: pinIcon(L), keyboard: !readOnly, title: 'Business location' }).addTo(map);
       markerRef.current.on('dragend', () => {
         const p = markerRef.current!.getLatLng();
         placePin(p.lat, p.lng, true);
@@ -88,6 +110,7 @@ export default function LocationPicker({ latitude, longitude, onPick, onAddressS
     } else {
       markerRef.current.setLatLng([lat, lon]);
     }
+    if (readOnly) return;
     onPickRef.current(Number(lat.toFixed(6)), Number(lon.toFixed(6)));
     if (lookUpAddress && onSuggestRef.current) {
       apiFetch<{ place: Place | null }>(`/api/geo/reverse?lat=${lat}&lon=${lon}`).then(({ ok, data }) => {
@@ -140,6 +163,14 @@ export default function LocationPicker({ latitude, longitude, onPick, onAddressS
     );
   }
 
+  if (readOnly) {
+    return (
+      <div className={styles.picker}>
+        <div ref={mapEl} className={styles.map} role="img" aria-label={label ?? 'Map showing the business location'} />
+      </div>
+    );
+  }
+
   return (
     <div className={styles.picker}>
       <div className={styles.searchRow}>
@@ -173,7 +204,7 @@ export default function LocationPicker({ latitude, longitude, onPick, onAddressS
         </ul>
       )}
       {message && <p className={styles.hint}>{message}</p>}
-      <div ref={mapEl} className={styles.map} role="application" aria-label="Map. Tap to place your business pin; drag the pin to adjust." />
+      <div ref={mapEl} className={styles.map} role="application" aria-label={label ?? 'Map. Tap to place your business pin; drag the pin to adjust.'} />
       <p className={styles.hint}>
         {latitude !== null && longitude !== null
           ? `Pin set at ${latitude.toFixed(5)}, ${longitude.toFixed(5)}. Drag it to adjust.`

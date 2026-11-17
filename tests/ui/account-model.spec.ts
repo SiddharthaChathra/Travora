@@ -51,7 +51,7 @@ test('business wizard: requires a map pin, then lands on the business dashboard 
 
   await page.locator('#f-businessName').fill('Smoke Stay');
   await page.locator('#f-registrationNumber').fill('REG-12345');
-  await page.locator('#f-gstNumber').fill('29ABCDE1234F1Z5');
+  await page.locator('#f-gstNumber').fill('29ABCDE1234F1ZW');
   await page.locator('#f-businessPhone').fill('+91 98450 00000');
   await page.getByRole('button', { name: 'Continue' }).click();
 
@@ -74,7 +74,7 @@ test('business wizard: requires a map pin, then lands on the business dashboard 
   const me = await (await context.request.get('/api/auth/me')).json();
   expect(me.user.role).toBe('business');
   expect(me.user.isPrivate).toBe(false);
-  expect(me.user.businessProfile).toMatchObject({ businessType: 'hotel', verificationStatus: 'pending', gstNumber: '29ABCDE1234F1Z5' });
+  expect(me.user.businessProfile).toMatchObject({ businessType: 'hotel', verificationStatus: 'pending', gstNumber: '29ABCDE1234F1ZW' });
   expect(typeof me.user.businessProfile.latitude).toBe('number');
   expect(errors).toEqual([]);
 });

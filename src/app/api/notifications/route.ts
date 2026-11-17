@@ -10,7 +10,13 @@ const TEXT: Record<string, string> = {
   follow_request: 'requested to follow you.',
   follow_accepted: 'accepted your follow request.',
   message: 'sent you a message.',
+  business_verified: 'verified your business. Your profile now shows the verified badge.',
+  business_rejected: 'couldn’t verify your business yet. Open your dashboard to see what to fix.',
 };
+
+/** Review notices come from Travora, not from the individual reviewer’s account. */
+const SYSTEM_TYPES = new Set(['business_verified', 'business_rejected']);
+const TRAVORA = { id: 'travora', username: 'travora', name: 'Travora', avatar: '/brand/icon-192.png', role: 'business' as const, travellerType: null, isVerified: true };
 
 export const GET = route(async (req) => {
   const me = requireUser(req);
@@ -25,7 +31,7 @@ export const GET = route(async (req) => {
 
   const actors = await loadAuthors(rows.map((r) => r.actor_id));
   const notifications = rows.flatMap((r) => {
-    const actor = actors.get(r.actor_id);
+    const actor = SYSTEM_TYPES.has(r.type) ? TRAVORA : actors.get(r.actor_id);
     if (!actor) return [];
     return [{ id: r.id, type: r.type, text: TEXT[r.type] ?? '', postId: r.post_id, unread: !r.is_read, createdAt: r.created_at, actor }];
   });

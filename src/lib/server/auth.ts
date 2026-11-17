@@ -40,7 +40,7 @@ export function dummyPasswordHash(): Promise<string> {
 const baseCookie = () =>({ httpOnly: true, secure: isProduction(), sameSite: 'lax' as const });
 
 export const USER_PUBLIC_COLUMNS =
-  'id, username, email, full_name, phone, avatar_url, bio, website_url, country, role, traveller_type, is_private, is_verified, created_at';
+  'id, username, email, full_name, phone, avatar_url, bio, website_url, country, role, traveller_type, is_private, is_verified, is_admin, created_at';
 
 export interface DbUser {
   id: string;
@@ -56,6 +56,7 @@ export interface DbUser {
   traveller_type: 'normal' | 'vlogger' | null;
   is_private: boolean;
   is_verified: boolean;
+  is_admin: boolean;
   created_at: string;
 }
 
@@ -71,6 +72,9 @@ export interface DbBusinessProfile {
   website_url: string | null;
   booking_model: 'direct' | 'redirect';
   verification_status: 'unverified' | 'pending' | 'verified' | 'rejected';
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
 }
 
 /** The account shape sent to the browser (never includes secrets). */
@@ -89,6 +93,8 @@ export function toClientUser(user: DbUser, business?: DbBusinessProfile | null) 
     travellerType: user.role === 'traveller' ? user.traveller_type : undefined,
     isPrivate: user.is_private,
     isVerified: user.is_verified,
+    /** Only true for staff reviewers; set in the database, never through the API. */
+    isAdmin: user.is_admin,
     businessProfile: business
       ? {
           businessType: business.business_type,
@@ -102,6 +108,10 @@ export function toClientUser(user: DbUser, business?: DbBusinessProfile | null) 
           websiteUrl: business.website_url,
           bookingModel: business.booking_model,
           verificationStatus: business.verification_status,
+          submittedAt: business.submitted_at,
+          reviewedAt: business.reviewed_at,
+          /** Reviewer's reason, shown to the business when rejected. */
+          reviewNote: business.review_note,
         }
       : undefined,
   };

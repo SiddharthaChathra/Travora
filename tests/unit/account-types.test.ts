@@ -25,7 +25,7 @@ const business: SignupDraft = {
   acceptTerms: true,
   businessName: 'Coastal Kitchen',
   registrationNumber: 'FSSAI-1234',
-  gstNumber: '29abcde1234f1z5',
+  gstNumber: '29abcde1234f1zw',
   businessPhone: '+91 98450 00000',
   address: 'Beach Road, Malpe, Udupi',
   latitude: 13.35,
@@ -90,7 +90,7 @@ describe('signup payload matches the server schema', () => {
   it('business payload is accepted with location and uppercased GSTIN', () => {
     const parsed = signupSchema.parse(signupPayload(business));
     expect(parsed.businessProfile?.businessType).toBe('restaurant');
-    expect(parsed.businessProfile?.gstNumber).toBe('29ABCDE1234F1Z5');
+    expect(parsed.businessProfile?.gstNumber).toBe('29ABCDE1234F1ZW');
     expect(parsed.businessProfile?.latitude).toBe(13.35);
   });
 

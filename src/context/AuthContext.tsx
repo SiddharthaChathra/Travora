@@ -17,6 +17,9 @@ interface BusinessProfile {
   websiteUrl?: string | null;
   bookingModel: 'direct' | 'redirect';
   verificationStatus?: 'unverified' | 'pending' | 'verified' | 'rejected';
+  submittedAt?: string | null;
+  reviewedAt?: string | null;
+  reviewNote?: string | null;
 }
 
 export interface User {
@@ -33,6 +36,7 @@ export interface User {
   travellerType?: 'normal' | 'vlogger';
   isPrivate: boolean;
   isVerified: boolean;
+  isAdmin?: boolean;
   businessProfile?: BusinessProfile;
 }
 
@@ -64,6 +68,8 @@ interface AuthContextType {
   refreshSavedAccounts: () => Promise<void>;
   updateTravellerType: (type: 'normal' | 'vlogger', opts?: { isPrivate?: boolean }) => Promise<Result>;
   setPrivacy: (isPrivate: boolean) => Promise<Result>;
+  /** Saves business details; a rejected business is resubmitted for review. */
+  updateBusinessProfile: (profile: Record<string, unknown>) => Promise<Result & { resubmitted?: boolean; fieldErrors?: Record<string, string[]> }>;
   forgotPassword: (identifier: string) => Promise<Result & { message?: string }>;
   verifyOtp: (identifier: string, otp: string) => Promise<Result>;
   resetPassword: (identifier: string, otp: string, newPassword: string) => Promise<Result>;
@@ -198,6 +204,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { success: true };
   };
 
+  const updateBusinessProfile = async (profile: Record<string, unknown>) => {
+    const r = await apiFetch<UserResponse & { resubmitted: boolean }>('/api/business/profile', { method: 'PUT', json: profile });
+    if (!r.ok) return { success: false, error: errorMessage(r, 'Could not save your business details.'), fieldErrors: r.data.details as Record<string, string[]> | undefined };
+    if (r.data.user) setUser(r.data.user);
+    return { success: true, resubmitted: r.data.resubmitted };
+  };
+
   const forgotPassword = async (identifier: string) => {
     const r = await apiFetch('/api/auth/forgot-password', { method: 'POST', json: { identifier } });
     return r.ok
@@ -230,6 +243,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshSavedAccounts,
         updateTravellerType,
         setPrivacy,
+        updateBusinessProfile,
         forgotPassword,
         verifyOtp,
         resetPassword,

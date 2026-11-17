@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { hardwareWebGL } from '@/lib/browser';
 
 /** Still frame rendered from the same 3D model (scripts/render-logo-icons.mjs). */
 export const LOGO_STILL_SRC = '/brand/logo-3d.png';
@@ -16,20 +17,6 @@ interface Logo3DProps {
  * Microsoft Basic Render) manage ~1 frame/s on this scene and would freeze the
  * page, so those devices get the still image.
  */
-function hardwareWebGL() {
-  try {
-    const c = document.createElement('canvas');
-    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
-    if (!gl) return false;
-    const info = gl.getExtension('WEBGL_debug_renderer_info');
-    const renderer = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return !/swiftshader|llvmpipe|software|basic render/i.test(renderer);
-  } catch {
-    return false;
-  }
-}
-
 /** Frames measured before deciding the device can keep up. */
 const WATCHDOG_FRAMES = 20;
 /** Average frame time above this (ms) means the animation would make the app feel sluggish. */

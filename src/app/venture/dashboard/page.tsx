@@ -5,6 +5,7 @@ import StatCard from '@/components/venture/StatCard';
 import ChartCard from '@/components/shared/ChartCard';
 import Link from 'next/link';
 import { bookingsStore } from '@/lib/demo-data';
+import VerificationCard from '@/components/account/VerificationCard';
 
 export default function VentureDashboardPage() {
   const chartDataBookings = [8, 12, 10, 15, 11, 14, 12, 16, 14, 18, 15, 20];
@@ -74,6 +75,7 @@ export default function VentureDashboardPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
+      <VerificationCard />
       {/* Header section */}
       <div>
         <h2 style={{ fontSize: '24px', fontWeight: 800, margin: 0, background: 'linear-gradient(135deg, #f8fafc 0%, #cbd5e1 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>

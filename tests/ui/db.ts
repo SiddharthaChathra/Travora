@@ -16,3 +16,23 @@ export async function resetRateLimits() {
   const { error } = await testDb().from('rate_limits').delete().neq('key', '');
   if (error) throw error;
 }
+
+async function userId(username: string) {
+  const { data, error } = await testDb().from('users').select('id').eq('username', username).single();
+  if (error) throw error;
+  return data.id as string;
+}
+
+/** Grants staff access (normally done with scripts/make-admin.mjs). */
+export async function makeAdmin(username: string) {
+  const { error } = await testDb().from('users').update({ is_admin: true }).eq('username', username);
+  if (error) throw error;
+}
+
+/** Inserts a post directly (skips the upload pipeline, which other tests cover). */
+export async function insertPost(username: string, caption: string) {
+  const { error } = await testDb()
+    .from('posts')
+    .insert({ author_id: await userId(username), caption, media: [{ url: '/brand/icon-512.png', type: 'image' }] });
+  if (error) throw error;
+}

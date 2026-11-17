@@ -1664,7 +1664,9 @@ export default function Home() {
   const [aiTyping, setAiTyping] = useState(false);
 
   // Direct Inbox Messages States
-  const [activeChatBuddy, setActiveChatBuddy] = useState('backpacker_sam');
+  // /?tab=messages&to=<username> (the Message button on profiles) opens that chat.
+  const chatDeepLink = searchParams?.get('to')?.replace(/^@/, '').toLowerCase().match(/^[a-z0-9._]{3,30}$/)?.[0] ?? null;
+  const [activeChatBuddy, setActiveChatBuddy] = useState(chatDeepLink ?? 'backpacker_sam');
   const [isSwitchingChat, setIsSwitchingChat] = useState(false);
 
   const handleSwitchActiveChat = (buddy: string) => {
@@ -1770,6 +1772,7 @@ export default function Home() {
   };
   const [chatInput, setChatInput] = useState('');
   const [conversations, setConversations] = useState<Record<string, { sender: 'them' | 'me'; text: string; time: string }[]>>({
+    ...(chatDeepLink ? { [chatDeepLink]: [] } : {}),
     'backpacker_sam': [
       { sender: 'them', text: 'Hey, are you going to Manali next week?', time: '10:30 AM' },
       { sender: 'me', text: 'Yes! Planning to stay near Solang Valley. How is the weather?', time: '10:32 AM' },
@@ -2683,7 +2686,9 @@ export default function Home() {
         ]
       };
 
-      const buddyResponses = responses[activeChatBuddy] || ['Nice! Let me know.'];
+      // Only the built-in sample contacts reply automatically; real people reply themselves.
+      const buddyResponses = responses[activeChatBuddy];
+      if (!buddyResponses) return;
       const randomResponse = buddyResponses[Math.floor(Math.random() * buddyResponses.length)];
 
       const replyMsg = {
@@ -3290,39 +3295,15 @@ export default function Home() {
     }
   }, [activeTab, profileOwnerUser, userPosts, milestones, myFollowersCount]);
 
+  /** Other people's profiles are real pages (/u/<username>) with live data, privacy and badges. */
   const openUserProfile = (username: string) => {
-    // Look up in reels or mock one
-    if (username === (user ? `@${user.username}` : '@travel_buddy')) {
+    const name = username.replace(/^@/, '');
+    if (user && name === user.username) {
       setProfileOwnerUser(null);
-    } else {
-      const reelUser = reels.find(r => r.username === username);
-      if (reelUser) {
-        setProfileOwnerUser({
-          username: reelUser.username,
-          fullName: reelUser.username.slice(1).replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase()),
-          avatarUrl: reelUser.avatar || null,
-          bio: 'Exploring the world one adventure at a time. | Mountain climber & Coffee lover',
-          followersCount: '24800',
-          followingCount: '412',
-          postsCount: '18',
-          countriesCount: '14',
-          badgesCount: '8'
-        });
-      } else {
-        setProfileOwnerUser({
-          username: username,
-          fullName: username.slice(1).replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase()),
-          avatarUrl: null,
-          bio: 'Travel enthusiast. Capturing moments worldwide. | Adventure seeker',
-          followersCount: '5200',
-          followingCount: '280',
-          postsCount: '12',
-          countriesCount: '5',
-          badgesCount: '3'
-        });
-      }
+      setActiveTab('profile');
+      return;
     }
-    setActiveTab('profile');
+    router.push(`/u/${encodeURIComponent(name)}`);
   };
 
 
@@ -4677,7 +4658,7 @@ export default function Home() {
                                     )}
                                   </div>
                                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                                    <span className="post-card-username">{post.username}</span>
+                                    <button type="button" className="post-card-username" onClick={() => openUserProfile(post.username)} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer' }}>{post.username}</button>
                                     <span className="post-card-location" onClick={() => setActiveMapPostId(prev => prev === post.id ? null : post.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" /><circle cx="12" cy="10" r="3" /></svg>
                                       {post.location}

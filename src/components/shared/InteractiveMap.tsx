@@ -3,7 +3,7 @@ import L from 'leaflet';
 import Supercluster from 'supercluster';
 import 'leaflet/dist/leaflet.css';
 import { bookingsStore } from '@/lib/demo-data';
-import { OSM_ATTRIBUTION, OSM_TILES } from '@/lib/map-tiles';
+import { addBasemap, type Basemap } from '@/lib/map-tiles';
 
 interface Destination {
   name: string;
@@ -46,6 +46,9 @@ export default function InteractiveMap({
   const [searchThisArea, setSearchThisArea] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(2);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const basemapRef = useRef<Basemap | null>(null);
+  /** Bumped on every style switch so a slow vector load can't replace a newer choice. */
+  const styleSeqRef = useRef(0);
   const superclusterRef = useRef<Supercluster | null>(null);
 
   // Sync destinations to a ref to avoid stale closure in leaflet event callbacks
@@ -256,8 +259,10 @@ export default function InteractiveMap({
       minZoom: 2,
       maxZoom: 18,
       zoomControl: false, // Disabling standard zoom control to render custom dark UI controls
-      attributionControl: false
+      // Map data licences (OpenStreetMap, OpenFreeMap, Esri) require visible attribution.
+      attributionControl: true
     });
+    map.attributionControl?.setPrefix(false);
 
     mapInstanceRef.current = map;
 
@@ -378,19 +383,27 @@ export default function InteractiveMap({
     const map = mapInstanceRef.current;
     if (!map) return;
 
+    const seq = ++styleSeqRef.current;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
+    }
+    basemapRef.current?.remove();
+    basemapRef.current = null;
+
+    if (style === 'dark') {
+      addBasemap(L, map, { dark: true, alwaysDark: true }).then((b) => {
+        if (seq !== styleSeqRef.current || mapInstanceRef.current !== map) b.remove();
+        else basemapRef.current = b;
+      });
+      return;
     }
 
     const satelliteUrl = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-
-    const newLayer = L.tileLayer(style === 'dark' ? OSM_TILES : satelliteUrl, {
+    tileLayerRef.current = L.tileLayer(satelliteUrl, {
       maxZoom: 18,
-      attribution: style === 'dark' ? OSM_ATTRIBUTION : 'Imagery &copy; Esri',
-      className: style === 'dark' ? 'tv-map-tiles tv-map-tiles-dark' : undefined,
+      attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics',
     }).addTo(map);
-
-    tileLayerRef.current = newLayer;
   }
 
   // Switch map style when toggled
