@@ -72,6 +72,26 @@ describe('generateJson', () => {
     await expect(generateJson(req)).rejects.toMatchObject({ status: 503 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it('sends images and text inside a v1 user_input step', async () => {
+    fetchMock.mockResolvedValueOnce(reply('{"answer":"camera"}'));
+    await generateJson({ ...req, input: [{ type: 'text', text: 'what is this' }, { type: 'image', data: 'AAAA', mime_type: 'image/png' }] });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.input).toEqual([{ type: 'user_input', content: [{ type: 'text', text: 'what is this' }, { type: 'image', data: 'AAAA', mime_type: 'image/png' }] }]);
+  });
+  it('moves to the next model when one returns an empty answer', async () => {
+    fetchMock.mockResolvedValueOnce(reply('')).mockResolvedValueOnce(reply('{"answer":"ok"}'));
+    await expect(generateJson(req)).resolves.toEqual({ answer: 'ok' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it('when every model is busy, pauses and tries the chain once more', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      .mockResolvedValueOnce(reply('{"answer":"second pass"}'));
+    await expect(generateJson(req)).resolves.toEqual({ answer: 'second pass' });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
   it('is off without a key', async () => {
     delete process.env.GEMINI_API_KEY;
     expect(aiEnabled()).toBe(false);

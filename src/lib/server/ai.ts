@@ -15,12 +15,16 @@ import { rateLimit } from './rate-limit';
  *   include names, usernames, emails or phone numbers, and the UI says so.
  * - Limits: 30 requests per person per hour, plus an app-wide daily cap (AI_DAILY_LIMIT, default
  *   800) so the free quota isn't exhausted. Repeatable results are cached in Postgres.
- * - On rate limits or outages it tries the fallback model, then gives a clear 503.
+ * - On rate limits, overload (503) or empty answers it tries the next model in MODELS, then
+ *   retries once after a pause, then gives a clear 503.
  */
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
-const PRIMARY = process.env.GEMINI_MODEL ?? 'gemini-3.6-flash';
-const FALLBACK = process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.5-flash-lite';
+/** Tried in order. All are on the free tier (checked 2026-11-17). Override with GEMINI_MODELS="a,b,c". */
+const MODELS = (process.env.GEMINI_MODELS ?? 'gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite')
+  .split(',')
+  .map((m) => m.trim())
+  .filter(Boolean);
 const TIMEOUT_MS = 25_000;
 
 export const aiEnabled = () => !!process.env.GEMINI_API_KEY;
@@ -98,34 +102,50 @@ export async function generateJson<T>(req: AiRequest<T>): Promise<T> {
   await rateLimit('ai', req.userId);
   await rateLimit('aiDaily', 'all');
 
+  // v1 takes multimodal input as a user_input step; plain text can go as a string.
+  const input = typeof req.input === 'string' ? req.input : [{ type: 'user_input', content: req.input }];
   const body = {
-    input: req.input,
+    input,
     system_instruction: req.system,
     response_format: { type: 'text', mime_type: 'application/json', schema: req.jsonSchema },
     generation_config: { thinking_level: 'low', max_output_tokens: req.maxOutputTokens ?? 1024 },
   };
 
   let lastError: unknown;
-  for (const model of [PRIMARY, FALLBACK]) {
-    try {
-      const raw = await call(model, body);
-      const parsed = req.schema.safeParse(parseModelJson(interactionText(raw)));
-      if (!parsed.success) {
-        lastError = new Error(`Gemini ${model} returned an unexpected shape: ${parsed.error.message.slice(0, 200)}`);
-        continue;
+  // Free-tier models are sometimes "experiencing high demand" (503). Try each model, and if all
+  // were busy, pause briefly and try the chain once more.
+  for (let pass = 0; pass < 2; pass++) {
+    let allBusy = true;
+    for (const model of MODELS) {
+      try {
+        const raw = await call(model, body);
+        const text = interactionText(raw);
+        if (!text.trim()) throw Object.assign(new Error(`Gemini ${model} returned no text`), { status: 502 });
+        const parsed = req.schema.safeParse(parseModelJson(text));
+        if (!parsed.success) {
+          allBusy = false;
+          lastError = new Error(`Gemini ${model} returned an unexpected shape: ${parsed.error.message.slice(0, 200)}`);
+          continue;
+        }
+        if (req.cacheKey) {
+          const expires_at = new Date(Date.now() + (req.cacheSeconds ?? 86_400) * 1000).toISOString();
+          const { error } = await db().from('ai_cache').upsert({ key: req.cacheKey, value: parsed.data as object, expires_at });
+          if (error) console.error('[ai] cache write failed:', error.message);
+        }
+        return parsed.data;
+      } catch (e) {
+        lastError = e;
+        const status = (e as { status?: number }).status;
+        if (status !== 503 && status !== 429) allBusy = false;
+        // 400/401/403 won't be fixed by another model; stop.
+        if (status && status < 500 && status !== 404 && status !== 429) {
+          pass = 2;
+          break;
+        }
       }
-      if (req.cacheKey) {
-        const expires_at = new Date(Date.now() + (req.cacheSeconds ?? 86_400) * 1000).toISOString();
-        const { error } = await db().from('ai_cache').upsert({ key: req.cacheKey, value: parsed.data as object, expires_at });
-        if (error) console.error('[ai] cache write failed:', error.message);
-      }
-      return parsed.data;
-    } catch (e) {
-      lastError = e;
-      const status = (e as { status?: number }).status;
-      // 400/401/403 won't be fixed by another model; stop.
-      if (status && status < 500 && status !== 404 && status !== 429) break;
     }
+    if (!allBusy || pass >= 1) break;
+    await new Promise((r) => setTimeout(r, 1500));
   }
   console.error('[ai] request failed:', lastError instanceof Error ? lastError.message : lastError);
   throw new AiUnavailable();
