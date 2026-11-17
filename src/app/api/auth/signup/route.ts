@@ -54,6 +54,12 @@ export const POST = route(async (req) => {
     throw error;
   }
 
+  // Optional demographics (travellers only; never shown individually).
+  if (input.role === 'traveller' && (input.birthYear || input.gender)) {
+    const { error: demoError } = await db().from('users').update({ birth_year: input.birthYear ?? null, gender: input.gender ?? null }).eq('id', userId as string);
+    if (demoError) console.error('[signup] could not save demographics:', demoError);
+  }
+
   // Businesses submit registration details at signup; they wait for review.
   if (input.role === 'business') {
     const { error: statusError } = await db().from('business_profiles').update({ verification_status: 'pending', submitted_at: new Date().toISOString() }).eq('user_id', userId as string);

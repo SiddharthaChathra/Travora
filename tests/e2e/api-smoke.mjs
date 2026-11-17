@@ -313,6 +313,20 @@ async function main() {
   r = await alice.call('PUT', '/api/business/profile', { businessType: 'agency', businessName: 'X', registrationNumber: 'R', phone: '+91 98450 00000', address: 'Somewhere far', latitude: 1, longitude: 1 });
   check('travellers have no business profile to edit', r.status === 403, `${r.status}`);
 
+  console.log('\nProfile editing and demographics');
+  r = await alice.call('PATCH', '/api/user/profile', { birthYear: new Date().getUTCFullYear() - 10 });
+  check('under-13 birth year rejected', r.status === 400, `${r.status}`);
+  r = await alice.call('PATCH', '/api/user/profile', { bio: 'Chasing monsoon waterfalls.', country: 'India', birthYear: 1997, gender: 'woman' });
+  check('profile saves bio, country, birth year and gender', r.status === 200 && r.json.user?.bio === 'Chasing monsoon waterfalls.' && r.json.user?.birthYear === 1997 && r.json.user?.gender === 'woman', JSON.stringify(r.json.user ?? r.json));
+  r = await alice.call('PATCH', '/api/user/profile', { username: bobName });
+  check('taken username rejected', r.status === 409, `${r.status}`);
+  r = await alice.call('PATCH', '/api/user/profile', { avatarUrl: 'https://evil.example/me.png' });
+  check('foreign avatar URL rejected', r.status === 400, `${r.status}`);
+  r = await visitor.call('GET', `/api/users/${aliceName}`);
+  check('birth year and gender never appear on public profiles', r.status === 200 && !JSON.stringify(r.json).includes('1997') && !('gender' in (r.json.profile ?? {})) && !('birthYear' in (r.json.profile ?? {})));
+  r = await anon.call('GET', '/api/ai/status');
+  check('AI status endpoint answers', r.status === 200 && typeof r.json.enabled === 'boolean');
+
   console.log('\nLogout');
   r = await alice.call('POST', '/api/auth/logout');
   check('logout switches to the other saved account', r.status === 200 && r.json.user?.username === bobName, JSON.stringify(r.json.user));

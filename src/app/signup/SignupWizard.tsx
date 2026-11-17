@@ -21,6 +21,7 @@ import {
   type SignupDraft,
   type SignupStep,
 } from '@/lib/account-types';
+import { GENDERS, birthYearOptions } from '@/lib/demographics';
 import styles from './signup.module.css';
 
 const LocationPicker = dynamic(() => import('@/components/forms/LocationPicker'), {
@@ -350,6 +351,35 @@ export default function SignupWizard() {
                 </ul>
                 {fieldError('password')}
               </label>
+
+              {draft.role === 'traveller' && (
+                <fieldset className={styles.optional}>
+                  <legend>
+                    About you <small>(optional)</small>
+                  </legend>
+                  <p className={styles.help}>Never shown on your profile. Businesses only see anonymous totals.</p>
+                  <div className={styles.twoCol}>
+                    <label className={styles.field}>
+                      <span>Birth year</span>
+                      <select id="f-birthYear" value={draft.birthYear} onChange={(e) => set('birthYear', e.target.value)}>
+                        <option value="">Prefer not to say</option>
+                        {birthYearOptions().map((y) => (
+                          <option key={y} value={y}>{y}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className={styles.field}>
+                      <span>Gender</span>
+                      <select id="f-gender" value={draft.gender} onChange={(e) => set('gender', e.target.value)}>
+                        <option value="">Prefer not to say</option>
+                        {GENDERS.map(([v, label]) => (
+                          <option key={v} value={v}>{label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </fieldset>
+              )}
 
               {draft.kind === 'normal' && (
                 <label className={styles.toggleRow}>

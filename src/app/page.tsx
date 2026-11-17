@@ -15,6 +15,7 @@ import MapLoader from '@/components/shared/MapLoader';
 import FollowButton from '@/components/shared/FollowButton';
 import TheTrail from '@/components/shared/TheTrail';
 import AccountBadge from '@/components/account/AccountBadge';
+import CaptionSuggester from '@/components/ai/CaptionSuggester';
 import { accountKindOf, type AccountKind } from '@/lib/account-types';
 
 const InteractiveMap = dynamic(() => import('@/components/shared/InteractiveMap'), {
@@ -779,6 +780,12 @@ export default function Home() {
     return URL_TABS.find((t) => t === tab) ?? 'home';
   });
   const plannedTrips = plannedTripsStore.use();
+
+  // Business accounts don't use the traveller profile (levels, XP, milestones, countries).
+  // Their profile is the public business page, edited from the business dashboard.
+  useEffect(() => {
+    if (user?.role === 'business' && activeTab === 'profile') router.push(`/u/${user.username}`);
+  }, [user, activeTab, router]);
 
   const deletePlannedTrip = (tripId: string) => {
     plannedTripsStore.update(trips => trips.filter(trip => trip.id !== tripId));
@@ -5156,6 +5163,7 @@ export default function Home() {
                           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)' }}>{user.username}</span>
+                              {user.role !== 'business' && (
                               <span
                                 style={{
                                   fontSize: '9px',
@@ -5171,6 +5179,7 @@ export default function Home() {
                               >
                                 Lv. 4
                               </span>
+                              )}
                             </div>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 500 }}>{user.fullName}</div>
                           </div>
@@ -6920,6 +6929,12 @@ export default function Home() {
                                 value={newPostCaption}
                                 onChange={(e) => setNewPostCaption(e.target.value)}
                                 required
+                              />
+                              <CaptionSuggester
+                                imageUrl={postImages.find((u) => uploadedMediaTypes[u] === 'image') ?? null}
+                                location={newPostLocation}
+                                draft={newPostCaption}
+                                onPick={(text) => setNewPostCaption(text.slice(0, 2200))}
                               />
                             </div>
 

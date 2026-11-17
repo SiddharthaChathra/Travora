@@ -170,3 +170,12 @@
 @media (prefers-reduced-motion: reduce) {
   .progress span, .choice, .switch, .switch::after { transition: none; }
 }
+
+.optional { border: 1px solid var(--card-border); border-radius: 14px; padding: 12px 14px 14px; margin: 0; display: grid; gap: 10px; }
+.optional legend { padding: 0 6px; font-weight: 700; font-size: 15px; color: var(--text-primary); }
+.optional legend small { font-weight: 500; color: var(--text-muted); }
+.optional select {
+  font: inherit; font-size: 16px; min-height: 48px; padding: 0 12px; border-radius: 14px; width: 100%;
+  border: 1.5px solid var(--input-border); background: var(--input-bg); color: var(--text-primary);
+}
+.twoCol { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }

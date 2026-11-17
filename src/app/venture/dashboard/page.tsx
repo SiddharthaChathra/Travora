@@ -7,6 +7,7 @@ import { apiFetch } from '@/lib/api-client';
 import VerificationCard from '@/components/account/VerificationCard';
 import TimeSeriesChart from '@/components/charts/TimeSeriesChart';
 import Stars from '@/components/business/Stars';
+import InsightsCard from '@/components/ai/InsightsCard';
 import { Change, Stat, useAnalytics } from '@/components/business/analytics-ui';
 import ui from '../ui.module.css';
 
@@ -73,6 +74,8 @@ export default function VentureDashboardPage() {
       <section className={ui.card}>
         {data ? <TimeSeriesChart title="Profile views per day" unit="views" data={data.series.profileViews} /> : <p className={ui.muted}>Loading…</p>}
       </section>
+
+      <InsightsCard days={30} />
 
       <div className={ui.grid2}>
         <section className={ui.card} aria-labelledby="dash-enquiries">

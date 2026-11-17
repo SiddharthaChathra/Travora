@@ -37,6 +37,8 @@ export interface User {
   isPrivate: boolean;
   isVerified: boolean;
   isAdmin?: boolean;
+  birthYear?: number | null;
+  gender?: 'woman' | 'man' | 'non_binary' | 'other' | null;
   businessProfile?: BusinessProfile;
 }
 
@@ -68,6 +70,8 @@ interface AuthContextType {
   refreshSavedAccounts: () => Promise<void>;
   updateTravellerType: (type: 'normal' | 'vlogger', opts?: { isPrivate?: boolean }) => Promise<Result>;
   setPrivacy: (isPrivate: boolean) => Promise<Result>;
+  /** Saves your profile (name, username, bio, website, country, photo, birth year, gender). */
+  updateProfile: (fields: Record<string, unknown>) => Promise<Result & { fieldErrors?: Record<string, string[]> }>;
   /** Saves business details; a rejected business is resubmitted for review. */
   updateBusinessProfile: (profile: Record<string, unknown>) => Promise<Result & { resubmitted?: boolean; fieldErrors?: Record<string, string[]> }>;
   forgotPassword: (identifier: string) => Promise<Result & { message?: string }>;
@@ -204,6 +208,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { success: true };
   };
 
+  const updateProfile = async (fields: Record<string, unknown>) => {
+    const r = await apiFetch<UserResponse>('/api/user/profile', { method: 'PATCH', json: fields });
+    if (!r.ok) return { success: false, error: errorMessage(r, 'Could not save your profile.'), fieldErrors: r.data.details as Record<string, string[]> | undefined };
+    if (r.data.user) setUser(r.data.user);
+    return { success: true };
+  };
+
   const updateBusinessProfile = async (profile: Record<string, unknown>) => {
     const r = await apiFetch<UserResponse & { resubmitted: boolean }>('/api/business/profile', { method: 'PUT', json: profile });
     if (!r.ok) return { success: false, error: errorMessage(r, 'Could not save your business details.'), fieldErrors: r.data.details as Record<string, string[]> | undefined };
@@ -243,6 +254,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshSavedAccounts,
         updateTravellerType,
         setPrivacy,
+        updateProfile,
         updateBusinessProfile,
         forgotPassword,
         verifyOtp,

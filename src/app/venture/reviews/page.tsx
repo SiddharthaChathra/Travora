@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api-client';
 import Stars from '@/components/business/Stars';
+import { AiNotice, Sparkle, askAi, useAiEnabled } from '@/components/ai/ai';
 import ui from '../ui.module.css';
 
 interface Review {
@@ -98,6 +99,19 @@ function ReviewCard({ review: r, onChanged }: { review: Review; onChanged: () =>
   const [reply, setReply] = useState(r.reply ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const aiOn = useAiEnabled();
+  const [drafts, setDrafts] = useState<string[]>([]);
+  const [drafting, setDrafting] = useState(false);
+
+  async function suggest() {
+    setDrafting(true);
+    setError(null);
+    const res = await askAi<{ replies: string[] }>('/api/ai/business', { task: 'review_reply', reviewId: r.id });
+    setDrafting(false);
+    if (!res.ok) return setError(res.message);
+    setDrafts(res.data.replies);
+    setReply(res.data.replies[0] ?? '');
+  }
 
   async function save() {
     setBusy(true);
@@ -144,8 +158,23 @@ function ReviewCard({ review: r, onChanged }: { review: Review; onChanged: () =>
               Your public reply
               <textarea className={ui.textarea} value={reply} maxLength={1000} onChange={(e) => setReply(e.target.value)} placeholder="Thank you for staying with us…" />
             </label>
+            {drafts.length > 1 && (
+              <div className={ui.actions} aria-label="Other drafts">
+                {drafts.map((d, i) => (
+                  <button key={i} type="button" className={`${ui.chip} ${reply === d ? ui.chipOn : ''}`} onClick={() => setReply(d)}>
+                    Draft {i + 1}
+                  </button>
+                ))}
+              </div>
+            )}
+            {aiOn && <AiNotice />}
             {error && <p className={ui.error} role="alert">{error}</p>}
             <div className={ui.actions}>
+              {aiOn && (
+                <button type="button" className={ui.secondary} onClick={suggest} disabled={drafting}>
+                  <Sparkle /> {drafting ? 'Writing…' : drafts.length ? 'Try again' : 'Suggest a reply'}
+                </button>
+              )}
               <button type="button" className={ui.primary} disabled={busy || !reply.trim()} onClick={save}>
                 {busy ? 'Saving…' : r.reply ? 'Update reply' : 'Post reply'}
               </button>

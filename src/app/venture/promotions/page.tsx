@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api-client';
 import { endsIn, offerIsLive } from '@/lib/business';
+import { AiNotice, Sparkle, askAi, useAiEnabled } from '@/components/ai/ai';
 import ui from '../ui.module.css';
 
 interface Offer {
@@ -104,6 +105,21 @@ function OffersCard({ offers, onChanged }: { offers: Offer[] | null; onChanged: 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [now] = useState(() => Date.now());
+  const aiOn = useAiEnabled();
+  const [idea, setIdea] = useState('');
+  const [ideas, setIdeas] = useState<{ title: string; discountLabel: string | null; description: string }[]>([]);
+  const [writing, setWriting] = useState(false);
+
+  async function writeWithAi() {
+    setWriting(true);
+    setError(null);
+    const r = await askAi<{ options: { title: string; discountLabel: string | null; description: string }[] }>('/api/ai/business', { task: 'offer_copy', idea });
+    setWriting(false);
+    if (!r.ok) return setError(r.message);
+    setIdeas(r.data.options);
+    const first = r.data.options[0];
+    if (first) setForm((f) => ({ ...f, title: first.title, discountLabel: first.discountLabel ?? '', description: first.description }));
+  }
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -184,6 +200,28 @@ function OffersCard({ offers, onChanged }: { offers: Offer[] | null; onChanged: 
           <h3 id="new-offer-title" className={ui.dialogTitle}>
             New offer
           </h3>
+          {aiOn && (
+            <div className={ui.row}>
+              <label className={ui.field}>
+                <span>
+                  <Sparkle /> Describe your offer and let AI write it <small>(optional)</small>
+                </span>
+                <textarea className={ui.textarea} style={{ minHeight: 64 }} value={idea} maxLength={500} onChange={(e) => setIdea(e.target.value)} placeholder="e.g. 20% off sea-view rooms Mon–Thu in December, free breakfast" />
+              </label>
+              <div className={ui.actions}>
+                <button type="button" className={ui.secondary} onClick={writeWithAi} disabled={writing || idea.trim().length < 5}>
+                  <Sparkle /> {writing ? 'Writing…' : ideas.length ? 'Write again' : 'Write it for me'}
+                </button>
+                {ideas.length > 1 &&
+                  ideas.map((o, i) => (
+                    <button key={i} type="button" className={`${ui.chip} ${form.title === o.title ? ui.chipOn : ''}`} onClick={() => setForm({ ...form, title: o.title, discountLabel: o.discountLabel ?? '', description: o.description })}>
+                      Version {i + 1}
+                    </button>
+                  ))}
+              </div>
+              <AiNotice />
+            </div>
+          )}
           <label className={ui.field}>
             Title
             <input className={ui.input} value={form.title} maxLength={100} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Monsoon special on sea-view rooms" />

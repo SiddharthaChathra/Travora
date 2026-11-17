@@ -11,6 +11,7 @@ import {
   type CtaKind, type OpeningHours,
 } from '@/lib/business';
 import Stars from './Stars';
+import ReviewHighlights from '@/components/ai/ReviewHighlights';
 import EnquiryDialog, { type EnquiryTarget } from './EnquiryDialog';
 import ReviewDialog, { type MyReview } from './ReviewDialog';
 import ReportDialog from './ReportDialog';
@@ -279,6 +280,7 @@ export default function BusinessSections({ username, business: b, isMe, onChange
             </div>
           </div>
         )}
+        <ReviewHighlights username={username} reviewCount={b.rating?.count ?? 0} />
         {!reviews ? (
           <p className={styles.muted}>Loading reviews…</p>
         ) : reviews.reviews.length === 0 ? (

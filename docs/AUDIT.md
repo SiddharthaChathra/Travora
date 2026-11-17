@@ -6,6 +6,16 @@ _Phase 2 input. Audited on 2026-11-16 from the code, `tsc` (passes), and ESLint 
 
 Each item has an ID so fixes and tests can reference it.
 
+## Status after the Phase 4 follow-up (2026-11-17)
+
+| Status | Item |
+|---|---|
+| ✅ Done and tested | **Audience demographics.** Travellers can optionally share birth year and gender (at signup and in Edit profile; "Prefer not to say" is the default). Businesses see anonymous age, gender and country shares of their visitors and new followers, counted per person, and **no breakdown appears until at least 5 people are in it**. Under-13 birth years are refused. |
+| ✅ Fixed (found this phase) | **Edit profile was fake**: "Save" only showed an alert, and the bio was pre-filled with invented text. It now saves name, username (live availability check), bio, website, country, photo and the optional demographics. |
+| ✅ Done | **No traveller gamification on business accounts**: the level chip is hidden, and the home app's profile tab sends businesses to their real public page (no levels, XP, milestones or countries). |
+| ✅ Built, waiting for the key | **AI features (Google Gemini):** caption ideas from your photo when posting; offer copy and review-reply drafts for businesses; plain-language insights on the business dashboard; "What travellers say" review highlights on business profiles. All suggestions are editable and nothing is posted automatically. They switch on when `GEMINI_API_KEY` is set. |
+| ✅ Done | Project moved out of OneDrive to `C:\dev\travora`. |
+
 ## Status after Phase 4 — business rebuild (2026-11-17)
 
 Every business page now runs on real data; the old demo screens are gone.

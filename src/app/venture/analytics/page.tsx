@@ -4,6 +4,8 @@ import { useState } from 'react';
 import TimeSeriesChart from '@/components/charts/TimeSeriesChart';
 import BarList from '@/components/charts/BarList';
 import { Change, Stat, useAnalytics } from '@/components/business/analytics-ui';
+import InsightsCard from '@/components/ai/InsightsCard';
+import { GENDER_LABEL, MIN_GROUP_SIZE, type Gender } from '@/lib/demographics';
 import ui from '../ui.module.css';
 
 const CTA_LABEL: Record<string, string> = { enquire: 'Enquire', book: 'Book', call: 'Call', whatsapp: 'WhatsApp', directions: 'Directions', website: 'Website' };
@@ -48,6 +50,8 @@ export default function AnalyticsPage() {
             <Stat label="Visits to your website" value={data.totals.websiteClicks} note={<span className={ui.statNote}>tagged utm_source=travora</span>} />
           </div>
 
+          <InsightsCard days={days as 7 | 30 | 90} />
+
           <div className={ui.grid2}>
             <section className={ui.card}>
               <TimeSeriesChart title="Profile views per day" unit="views" data={data.series.profileViews} />
@@ -73,15 +77,7 @@ export default function AnalyticsPage() {
                 bars={data.reviewTrend.map((m) => ({ label: monthLabel(m.month), value: m.count, note: m.average !== null ? `avg ${m.average}★` : undefined }))}
               />
             </section>
-            <section className={ui.card}>
-              <BarList
-                title="Where your visitors are from"
-                unit="known"
-                bars={data.audience.viewers.top.map((c) => ({ label: c.country, value: c.count }))}
-                emptyText="Not enough data yet. Country is only known for signed-in travellers who set it in their profile."
-              />
-              {data.audience.viewers.unknown > 0 && <p className={ui.muted}>{data.audience.viewers.unknown} views from visitors without a country set.</p>}
-            </section>
+            <AudienceCard audience={data.audience} />
           </div>
 
           <section className={ui.card}>
@@ -135,5 +131,39 @@ export default function AnalyticsPage() {
         </>
       )}
     </div>
+  );
+}
+
+type Breakdown = { known: number; unknown: number; enough: boolean; items: { label: string; count: number; share: number }[] };
+type Audience = { countries: Breakdown; ageBands: Breakdown; genders: Breakdown };
+
+/** Who visits / follows: country, age band and gender, as anonymous shares. */
+function AudienceCard({ audience }: { audience: { viewers: Audience; followers: Audience } }) {
+  const [who, setWho] = useState<'viewers' | 'followers'>('viewers');
+  const a = audience[who];
+  const bars = (b: Breakdown, label: (l: string) => string = (l) => l) => b.items.map((i) => ({ label: label(i.label), value: i.count, note: `${i.share}%` }));
+  const notYet = (b: Breakdown) =>
+    b.known === 0 ? 'Nobody has shared this yet.' : `Shown once at least ${MIN_GROUP_SIZE} people have shared it (${b.known} so far).`;
+  return (
+    <section className={ui.card} style={{ gridColumn: '1 / -1' }} aria-labelledby="audience-title">
+      <div className={ui.cardHead}>
+        <h2 id="audience-title" className={ui.cardTitle}>Audience</h2>
+        <div className={ui.tabs} role="tablist" aria-label="Audience">
+          {(['viewers', 'followers'] as const).map((w) => (
+            <button key={w} type="button" role="tab" aria-selected={who === w} className={`${ui.tab} ${who === w ? ui.tabOn : ''}`} onClick={() => setWho(w)}>
+              {w === 'viewers' ? 'Visitors' : 'New followers'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className={ui.muted}>
+        Anonymous totals from travellers who chose to share these details. Travora never shows you who they are, and hides any breakdown with fewer than {MIN_GROUP_SIZE} people.
+      </p>
+      <div className={ui.grid2} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+        <BarList title="Age" unit="people" bars={bars(a.ageBands)} emptyText={notYet(a.ageBands)} />
+        <BarList title="Gender" unit="people" bars={bars(a.genders, (g) => GENDER_LABEL[g as Gender] ?? g)} emptyText={notYet(a.genders)} />
+        <BarList title="Country" unit="people" bars={bars(a.countries)} emptyText={notYet(a.countries)} />
+      </div>
+    </section>
   );
 }

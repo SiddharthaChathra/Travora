@@ -8,6 +8,7 @@ import { serverEnv } from './env';
 import { firstInWindow } from './rate-limit';
 import { isOwnMediaUrl } from './storage';
 import { badRequest } from './http';
+import { ageBand } from '@/lib/demographics';
 
 export type BusinessType = 'agency' | 'hotel' | 'restaurant';
 
@@ -92,7 +93,7 @@ type EventType = 'profile_view' | 'cta_click' | 'offering_view' | 'offer_view' |
 export async function recordEvent(
   businessId: string,
   type: EventType,
-  opts: { detail?: string; postId?: string; viewerKey?: string; viewerCountry?: string | null } = {},
+  opts: { detail?: string; postId?: string; viewerKey?: string; viewerCountry?: string | null; viewerAgeBand?: string | null; viewerGender?: string | null } = {},
 ) {
   const { error } = await db().from('business_events').insert({
     business_id: businessId,
@@ -101,6 +102,8 @@ export async function recordEvent(
     post_id: opts.postId ?? null,
     viewer_key: opts.viewerKey ?? null,
     viewer_country: opts.viewerCountry ?? null,
+    viewer_age_band: opts.viewerAgeBand ?? null,
+    viewer_gender: opts.viewerGender ?? null,
   });
   if (error) console.error('[business-events] insert failed:', error.message);
 }
@@ -110,10 +113,16 @@ export async function recordProfileView(req: NextRequest, businessId: string, vi
   if (viewerId === businessId) return;
   const key = viewerKey(req, businessId, viewerId);
   if (!(await firstInWindow(`pv:${key}`, 30 * 60))) return;
-  let country: string | null = null;
+  // Only the groups are stored (country, age band, gender), never who the viewer is.
+  type Viewer = { country: string | null; birth_year: number | null; gender: string | null };
+  let viewer: Viewer | null = null;
   if (viewerId) {
-    const row = must(await db().from('users').select('country').eq('id', viewerId).maybeSingle()) as { country: string | null } | null;
-    country = row?.country ?? null;
+    viewer = must(await db().from('users').select('country, birth_year, gender').eq('id', viewerId).maybeSingle()) as Viewer | null;
   }
-  await recordEvent(businessId, 'profile_view', { viewerKey: key, viewerCountry: country });
+  await recordEvent(businessId, 'profile_view', {
+    viewerKey: key,
+    viewerCountry: viewer?.country ?? null,
+    viewerAgeBand: ageBand(viewer?.birth_year),
+    viewerGender: viewer?.gender ?? null,
+  });
 }

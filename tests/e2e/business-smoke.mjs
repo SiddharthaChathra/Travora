@@ -64,6 +64,9 @@ async function signup(c, username, extra) {
 async function main() {
   console.log(`Business smoke run ${run} against ${BASE}\n`);
   await dbDo('reset rate limits', () => db.from('rate_limits').delete().neq('key', ''));
+  // Earlier test runs may have left promotions running; they would compete for the promo slot.
+  const oldTestUsers = await dbDo('find old test accounts', () => db.from('users').select('id').like('username', 'smoke\\_%').limit(1000));
+  if (oldTestUsers.length) await dbDo('stop old test promotions', () => db.from('posts').update({ promoted_until: null }).in('author_id', oldTestUsers.map((u) => u.id)).not('promoted_until', 'is', null));
 
   const biz = new Client(), other = new Client(), trav = new Client(), stranger = new Client(), admin = new Client(), anon = new Client();
   const bizName = `smoke_bz_${run}`, otherName = `smoke_bo_${run}`, travName = `smoke_bt_${run}`, strangerName = `smoke_bs_${run}`, adminName = `smoke_ba_${run}`;
@@ -177,6 +180,7 @@ async function main() {
   console.log('\nAnalytics');
   await anon.call('GET', `/api/users/${bizName}`);
   await anon.call('GET', `/api/users/${bizName}`); // same viewer within 30 min: counted once
+  await trav.call('PATCH', '/api/user/profile', { birthYear: 1996, gender: 'woman', country: 'India' });
   await trav.call('GET', `/api/users/${bizName}`);
   await biz.call('GET', `/api/users/${bizName}`); // own visit: not counted
   await anon.call('POST', `/api/users/${bizName}/events`, { type: 'cta_click', detail: 'call' });
@@ -184,11 +188,14 @@ async function main() {
   r = await anon.call('POST', `/api/users/${bizName}/events`, { type: 'profile_view' });
   check('clients cannot inject profile views', r.status === 400, `${r.status}`);
   r = await biz.call('GET', '/api/business/analytics?days=7');
+  const r0 = r;
   const t = r.json.analytics?.totals;
   check('profile views deduplicated, own visits excluded', t?.profileViews === 2, JSON.stringify(t));
   check('promo impression and clicks counted', t?.impressions === 3 && t?.ctaClicks === 1 && t?.websiteClicks === 1, JSON.stringify(t));
   check('enquiry reply time measured', t?.enquiries === 1 && t?.repliedShare === 100 && t?.medianReplyHours !== null, JSON.stringify(t));
   r = await other.call('GET', '/api/business/analytics?days=7');
+  const ages = r0.json.analytics?.audience?.viewers?.ageBands;
+  check('visitor age band recorded, but hidden while under 5 people', ages?.known === 1 && ages?.enough === false && ages?.items?.length === 0, JSON.stringify(ages));
   check('each business sees only its own analytics', r.json.analytics?.totals?.profileViews === 0, JSON.stringify(r.json.analytics?.totals));
   r = await trav.call('GET', '/api/business/analytics');
   check('travellers have no analytics', r.status === 403, `${r.status}`);

@@ -16,6 +16,9 @@ export const LIMITS = {
   review: { limit: 10, windowSeconds: 60 * 60 },
   report: { limit: 20, windowSeconds: 60 * 60 },
   event: { limit: 120, windowSeconds: 60 },
+  // AI: per person, and an app-wide daily cap that keeps us inside the free Gemini quota.
+  ai: { limit: 30, windowSeconds: 60 * 60 },
+  aiDaily: { limit: Number(process.env.AI_DAILY_LIMIT ?? 800), windowSeconds: 24 * 60 * 60 },
 } as const;
 
 /** Postgres-backed fixed-window limiter (works across serverless instances on the free tier). */

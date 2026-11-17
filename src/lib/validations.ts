@@ -63,6 +63,15 @@ export const signupSchema = z
     travellerType: z.enum(['normal', 'vlogger']).optional(),
     isPrivate: z.boolean().optional(),
     businessProfile: businessProfileSchema.optional(),
+    // Optional; travellers can share these for anonymous business insights.
+    birthYear: z
+      .number()
+      .int()
+      .min(1900)
+      .refine((y) => y <= new Date().getUTCFullYear() - 13, 'You need to be at least 13 to use Travora.')
+      .nullable()
+      .optional(),
+    gender: z.enum(['woman', 'man', 'non_binary', 'other']).nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.role === 'business' && !data.businessProfile) {
@@ -266,4 +275,26 @@ export const promoteSchema = z.object({
 export const moderationSchema = z.object({
   action: z.enum(['dismiss', 'hide', 'restore', 'remove']),
   note: trimmed(500).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Profile editing (traveller and business account basics) and demographics
+// ---------------------------------------------------------------------------
+const thisYear = () => new Date().getUTCFullYear();
+export const birthYearSchema = z
+  .number()
+  .int()
+  .min(1900)
+  .refine((y) => y <= thisYear() - 13, 'You need to be at least 13 to use Travora.');
+export const genderSchema = z.enum(['woman', 'man', 'non_binary', 'other']);
+
+export const profileUpdateSchema = z.object({
+  fullName: trimmed(100).min(1, 'Enter your name.').optional(),
+  username: usernameSchema.optional(),
+  bio: trimmed(300).optional(),
+  websiteUrl: optionalUrl,
+  country: trimmed(60).optional(),
+  avatarUrl: z.string().url().max(1000).nullable().optional(),
+  birthYear: birthYearSchema.nullable().optional(),
+  gender: genderSchema.nullable().optional(),
 });

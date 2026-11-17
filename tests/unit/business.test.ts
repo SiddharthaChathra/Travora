@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { endsIn, formatPrice, isOpenNow, offerIsLive, whatsappLink, withUtm } from '@/lib/business';
 import { reviewOutcome, statusAfterEdit } from '@/lib/verification';
-import { aggregateAnalytics, periodDays } from '@/lib/analytics';
+import { aggregateAnalytics, breakdown, periodDays } from '@/lib/analytics';
+import { ageBand, birthYearOptions } from '@/lib/demographics';
+import { profileUpdateSchema, signupSchema } from '@/lib/validations';
 import { interleave, promoSlotsFor } from '@/lib/server/promotions';
 import { enquirySchema, offerSchema, offeringSchema, openingHoursSchema, reviewSchema } from '@/lib/validations';
 
@@ -154,12 +156,43 @@ describe('business analytics', () => {
     expect(a.series.profileViews.map((p) => p.value)).toEqual([0, 0, 0, 0, 0, 1, 2]);
     expect(a.reviewTrend.at(-1)).toEqual({ month: '2026-11', count: 2, average: 4.5 });
     expect(a.posts[0].engagementRate).toBe(400); // 4 interactions / 1 impression
-    expect(a.audience.viewers).toMatchObject({ known: 2, unknown: 1, top: [{ country: 'India', count: 2 }] });
+    // Two people viewed (a twice, b once); only one shared a country, so nothing is revealed.
+    expect(a.audience.viewers.countries).toMatchObject({ known: 1, unknown: 1, enough: false, items: [] });
   });
 
   it('builds a full calendar of days', () => {
     const days = periodDays(30, now);
     expect(days).toHaveLength(30);
     expect(days.at(-1)).toBe('2026-11-18');
+  });
+});
+
+describe('demographics', () => {
+  const now = new Date('2026-11-18T00:00:00Z');
+  it('maps birth years to age bands and refuses under-13s', () => {
+    expect(ageBand(2001, now)).toBe('25-34');
+    expect(ageBand(2010, now)).toBe('13-17');
+    expect(ageBand(2015, now)).toBeNull();
+    expect(ageBand(1950, now)).toBe('55+');
+    expect(ageBand(null, now)).toBeNull();
+    expect(birthYearOptions(now)[0]).toBe(2013);
+  });
+  it('signup and profile edits reject under-13 birth years', () => {
+    const base = { role: 'traveller', username: 'teen_user', email: 't@example.com', password: 'Str0ng!pass', fullName: 'T' };
+    const young = new Date().getUTCFullYear() - 10;
+    expect(signupSchema.safeParse({ ...base, birthYear: young }).success).toBe(false);
+    expect(signupSchema.safeParse({ ...base, birthYear: 1998, gender: 'woman' }).success).toBe(true);
+    expect(profileUpdateSchema.safeParse({ birthYear: young }).success).toBe(false);
+    expect(profileUpdateSchema.safeParse({ gender: 'robot' }).success).toBe(false);
+  });
+  it('never reveals a breakdown with fewer than 5 people', () => {
+    expect(breakdown(['man', 'man', 'woman', null])).toMatchObject({ known: 3, enough: false, items: [] });
+    const b = breakdown(['man', 'woman', 'woman', 'woman', 'non_binary', null], ['woman', 'man', 'non_binary', 'other']);
+    expect(b.enough).toBe(true);
+    expect(b.items).toEqual([
+      { label: 'woman', count: 3, share: 60 },
+      { label: 'man', count: 1, share: 20 },
+      { label: 'non_binary', count: 1, share: 20 },
+    ]);
   });
 });

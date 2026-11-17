@@ -9,6 +9,8 @@ export interface EventRow {
   post_id: string | null;
   viewer_key: string | null;
   viewer_country: string | null;
+  viewer_age_band?: string | null;
+  viewer_gender?: string | null;
   created_at: string;
 }
 
@@ -18,12 +20,14 @@ export interface AnalyticsInput {
   events: EventRow[];
   /** Events from the previous period of the same length, for "vs previous period". */
   previousEvents: EventRow[];
-  follows: { created_at: string; country: string | null }[];
+  follows: { created_at: string; country: string | null; ageBand?: string | null; gender?: string | null }[];
   followersTotal: number;
   enquiries: { status: string; created_at: string; replied_at: string | null }[];
   reviews: { rating: number; created_at: string }[];
   posts: { id: string; caption: string; created_at: string; likes: number; comments: number; saves: number; promoted: boolean }[];
 }
+
+import { AGE_BANDS, GENDERS, MIN_GROUP_SIZE } from './demographics';
 
 const dayKey = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
 
@@ -45,7 +49,11 @@ function series(rows: { created_at: string }[], days: string[]) {
 
 const pctChange = (now: number, before: number) => (before === 0 ? (now === 0 ? 0 : null) : Math.round(((now - before) / before) * 100));
 
-function topCountries(values: (string | null)[], limit = 5) {
+/**
+ * Share of people per group. Nothing is shown until at least MIN_GROUP_SIZE people have shared
+ * this detail, so a business can't work out who a single visitor or follower is.
+ */
+export function breakdown(values: (string | null | undefined)[], order?: readonly string[], limit = 6) {
   const counts = new Map<string, number>();
   let known = 0;
   for (const v of values) {
@@ -53,10 +61,13 @@ function topCountries(values: (string | null)[], limit = 5) {
     known++;
     counts.set(v, (counts.get(v) ?? 0) + 1);
   }
+  const enough = known >= MIN_GROUP_SIZE;
+  const entries = order ? order.filter((k) => counts.has(k)).map((k) => [k, counts.get(k)!] as const) : [...counts.entries()].sort((x, y) => y[1] - x[1]);
   return {
     known,
     unknown: values.length - known,
-    top: [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([country, count]) => ({ country, count })),
+    enough,
+    items: enough ? entries.slice(0, limit).map(([label, count]) => ({ label, count, share: Math.round((count / known) * 100) })) : [],
   };
 }
 
@@ -136,10 +147,25 @@ export function aggregateAnalytics(input: AnalyticsInput) {
     enquiriesByStatus: input.enquiries.reduce<Record<string, number>>((acc, e) => ({ ...acc, [e.status]: (acc[e.status] ?? 0) + 1 }), {}),
     reviewTrend,
     posts,
-    audience: {
-      viewers: topCountries(views.map((v) => v.viewer_country)),
-      followers: topCountries(input.follows.map((f) => f.country)),
-    },
+    // Demographics count people (one per anonymous viewer key), not page views.
+    audience: (() => {
+      const people = new Map<string, EventRow>();
+      for (const v of views) if (v.viewer_key && !people.has(v.viewer_key)) people.set(v.viewer_key, v);
+      const viewers = [...people.values()];
+      const genderOrder = GENDERS.map(([g]) => g);
+      return {
+        viewers: {
+          countries: breakdown(viewers.map((v) => v.viewer_country)),
+          ageBands: breakdown(viewers.map((v) => v.viewer_age_band), AGE_BANDS),
+          genders: breakdown(viewers.map((v) => v.viewer_gender), genderOrder),
+        },
+        followers: {
+          countries: breakdown(input.follows.map((f) => f.country)),
+          ageBands: breakdown(input.follows.map((f) => f.ageBand), AGE_BANDS),
+          genders: breakdown(input.follows.map((f) => f.gender), genderOrder),
+        },
+      };
+    })(),
   };
 }
 export type Analytics = ReturnType<typeof aggregateAnalytics>;

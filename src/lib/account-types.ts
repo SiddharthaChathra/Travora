@@ -83,6 +83,9 @@ export interface SignupDraft {
   password: string;
   isPrivate: boolean;
   acceptTerms: boolean;
+  /** Optional demographics (travellers): "" means prefer not to say. */
+  birthYear: string;
+  gender: string;
   // Business
   businessName: string;
   registrationNumber: string;
@@ -105,6 +108,8 @@ export const EMPTY_DRAFT: SignupDraft = {
   password: '',
   isPrivate: false,
   acceptTerms: false,
+  birthYear: '',
+  gender: '',
   businessName: '',
   registrationNumber: '',
   gstNumber: '',
@@ -170,7 +175,13 @@ export function signupPayload(d: SignupDraft) {
     phone: d.phone.trim() || undefined,
   };
   if (d.role === 'traveller') {
-    return { ...base, travellerType: d.kind, isPrivate: d.kind === 'normal' ? d.isPrivate : false };
+    return {
+      ...base,
+      travellerType: d.kind,
+      isPrivate: d.kind === 'normal' ? d.isPrivate : false,
+      birthYear: d.birthYear ? Number(d.birthYear) : null,
+      gender: d.gender || null,
+    };
   }
   return {
     ...base,

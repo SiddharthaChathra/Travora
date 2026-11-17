@@ -40,7 +40,7 @@ export function dummyPasswordHash(): Promise<string> {
 const baseCookie = () =>({ httpOnly: true, secure: isProduction(), sameSite: 'lax' as const });
 
 export const USER_PUBLIC_COLUMNS =
-  'id, username, email, full_name, phone, avatar_url, bio, website_url, country, role, traveller_type, is_private, is_verified, is_admin, created_at';
+  'id, username, email, full_name, phone, avatar_url, bio, website_url, country, role, traveller_type, is_private, is_verified, is_admin, birth_year, gender, created_at';
 
 export interface DbUser {
   id: string;
@@ -57,6 +57,8 @@ export interface DbUser {
   is_private: boolean;
   is_verified: boolean;
   is_admin: boolean;
+  birth_year: number | null;
+  gender: 'woman' | 'man' | 'non_binary' | 'other' | null;
   created_at: string;
 }
 
@@ -95,6 +97,9 @@ export function toClientUser(user: DbUser, business?: DbBusinessProfile | null) 
     isVerified: user.is_verified,
     /** Only true for staff reviewers; set in the database, never through the API. */
     isAdmin: user.is_admin,
+    /** Only ever sent to the account owner. */
+    birthYear: user.birth_year,
+    gender: user.gender,
     businessProfile: business
       ? {
           businessType: business.business_type,

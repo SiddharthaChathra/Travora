@@ -96,6 +96,16 @@ The limiter fails **open** if the database call errors, and logs the failure.
 - **Reviews and reports.** One review per traveller per business (DB constraint); businesses can't review; blocked users can't review or enquire. Reports are one per person per item; moderators resolve all reports for an item at once; hidden reviews leave ratings and rankings; all moderation is audit-logged.
 - **Enquiries** share a traveller's phone number only with that business, and only if the traveller types it.
 
+## 8c. AI and demographics
+
+- **Gemini runs server-side only.** `GEMINI_API_KEY` never reaches the browser. Calls use the Interactions API (v1) with `store: false`.
+- **Free-tier data use.** On Gemini's free tier Google may use prompts to improve its products. Prompts therefore never include names, usernames, emails or phone numbers; insights send only aggregate numbers; review highlights send review text only. Every AI feature shows a notice.
+- **Untrusted model output.** Every answer is requested as JSON with a schema and re-validated with Zod; malformed answers are dropped. Output is rendered as text (React escaping), and a person always reviews it before anything is posted.
+- **Prompt injection.** User-written text is wrapped in `<user_content>` tags, which the system prompt says to treat as data; tag look-alikes inside the text are stripped.
+- **Images for captions** must already be in Travora's own media storage (validated and EXIF-stripped); the server never fetches arbitrary URLs.
+- **Quota protection.** 30 AI requests per person per hour, an app-wide daily cap (`AI_DAILY_LIMIT`, default 800), and cached results for review highlights (until reviews change) and insights (6 hours).
+- **Demographics** (birth year, gender) are optional, returned only to the account owner, never on public profiles. Analytics events store only the age band and gender, never who the viewer is; breakdowns with fewer than 5 people are hidden.
+
 ## 9. Secrets
 
 | Secret | Where | Notes |
@@ -103,6 +113,7 @@ The limiter fails **open** if the database call errors, and logs the failure.
 | `SUPABASE_SERVICE_ROLE_KEY` | `.env.local` / host env | Server only. Full database access — never prefix with `NEXT_PUBLIC_`. |
 | `JWT_SECRET` | `.env.local` / host env | ≥32 random chars. Rotating it signs everyone out after ≤15 min. |
 | `RESEND_API_KEY` | host env | Needed in production for reset emails. |
+| `GEMINI_API_KEY` | `.env.local` / host env | Server only. Google AI Studio key (free tier). Optional: AI features stay hidden without it. |
 | `NEXT_PUBLIC_SUPABASE_*` | public | Safe to expose: the database grants it nothing. |
 
 `.env*` is git-ignored. **The previous Supabase project's publishable key was committed in `test-table.js`;** that file is deleted and the project no longer exists, so the key is dead.
