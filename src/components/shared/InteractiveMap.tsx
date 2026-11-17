@@ -3,7 +3,7 @@ import L from 'leaflet';
 import Supercluster from 'supercluster';
 import 'leaflet/dist/leaflet.css';
 import { bookingsStore } from '@/lib/demo-data';
-import { addBasemap, type Basemap } from '@/lib/map-tiles';
+import { ESRI_ATTRIBUTION, ESRI_IMAGERY_URL, addBasemap, type Basemap } from '@/lib/map-tiles';
 
 interface Destination {
   name: string;
@@ -399,10 +399,9 @@ export default function InteractiveMap({
       return;
     }
 
-    const satelliteUrl = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-    tileLayerRef.current = L.tileLayer(satelliteUrl, {
+    tileLayerRef.current = L.tileLayer(ESRI_IMAGERY_URL, {
       maxZoom: 18,
-      attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics',
+      attribution: ESRI_ATTRIBUTION,
     }).addTo(map);
   }
 

@@ -76,7 +76,7 @@ The limiter fails **open** if the database call errors, and logs the failure.
 
 **Third-party map services (free, no keys).**
 - *Geocoding* goes through our server (`/api/geo/*` → `geocode.ts`), never from the browser. Results are cached in memory and in Postgres (`geocode_cache`, 7 days) for all instances. Before calling Nominatim, an instance claims the app-wide slot (`claim_geocoder_slot`, ≥1.1 s apart, atomic in Postgres), which keeps every instance together within Nominatim's 1 request/second policy. If Nominatim is busy or down, Photon (komoot, OpenStreetMap data) is used, throttled the same way (5/s). If both fail the API returns 503 and the pin can still be placed by hand.
-- *Map tiles*: OpenFreeMap vector tiles (no keys, no request caps) rendered by MapLibre. Its web worker is served from our origin (`/vendor/`, CSP `worker-src 'self' blob:`). Devices without a hardware GPU, or if vector tiles fail to load within 10 s, fall back to OpenStreetMap raster tiles (light use only). Satellite view uses Esri World Imagery with attribution; **Esri's terms require an ArcGIS account for commercial use**, so revisit that before launch (or drop satellite view).
+- *Map tiles*: OpenFreeMap vector tiles (no keys, no request caps) rendered by MapLibre. Its web worker is served from our origin (`/vendor/`, CSP `worker-src 'self' blob:`). Devices without a hardware GPU, or if vector tiles fail to load within 10 s, fall back to OpenStreetMap raster tiles (light use only). Satellite view uses Esri World Imagery through an ArcGIS Location Platform API key (`NEXT_PUBLIC_ARCGIS_API_KEY`, free tier, Basemaps privilege only, no item access). It is a public browser key by design; it must be restricted to Travora’s domains in the ArcGIS dashboard (Developer credentials, Referrers). Without the key, development falls back to the public non-commercial endpoint.
 
 ## 8. Audit log
 
@@ -113,4 +113,4 @@ The limiter fails **open** if the database call errors, and logs the failure.
 | Breached-password check | Planned (k-anonymity HIBP range API). |
 | Email verification on signup | Needs a mail provider configured. |
 | GSTIN registration lookup | Only the format and check digit are verified automatically; registration is checked by a reviewer on the GST portal (no free API). |
-| Esri satellite tiles | Fine for development; commercial use needs an ArcGIS account. Decide before launch. |
+| ArcGIS key referrer restriction | Set referrers for localhost and the production domain in the ArcGIS dashboard; add the key to the host’s environment variables at deploy. |

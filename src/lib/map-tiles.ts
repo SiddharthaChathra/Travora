@@ -105,3 +105,16 @@ export async function addBasemap(
     return addRaster(L, map, dark, opts.alwaysDark);
   }
 }
+
+/**
+ * Satellite imagery (Esri World Imagery). With NEXT_PUBLIC_ARCGIS_API_KEY set, tiles come from
+ * the authenticated ArcGIS Location Platform endpoint (free tier, allowed for commercial use,
+ * key restricted by referrer in the ArcGIS dashboard). Without a key, the public endpoint is
+ * used, which is for development and non-commercial use only.
+ */
+const ARCGIS_KEY = process.env.NEXT_PUBLIC_ARCGIS_API_KEY;
+export const ESRI_IMAGERY_URL = ARCGIS_KEY
+  ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${encodeURIComponent(ARCGIS_KEY)}`
+  : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+export const ESRI_ATTRIBUTION =
+  'Powered by <a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a> | Esri, Maxar, Earthstar Geographics, and the GIS User Community';

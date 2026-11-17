@@ -14,7 +14,7 @@ const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
-  `img-src 'self' data: blob: ${supabaseUrl} https://images.unsplash.com https://api.dicebear.com https://flagcdn.com https://server.arcgisonline.com https://tile.openstreetmap.org https://tiles.openfreemap.org`,
+  `img-src 'self' data: blob: ${supabaseUrl} https://images.unsplash.com https://api.dicebear.com https://flagcdn.com https://server.arcgisonline.com https://ibasemaps-api.arcgis.com https://tile.openstreetmap.org https://tiles.openfreemap.org`,
   `media-src 'self' blob: ${supabaseUrl} https://assets.mixkit.co`,
   `connect-src 'self' ${supabaseUrl} ${supabaseStorageUrl} https://router.project-osrm.org https://ipapi.co https://open.er-api.com https://tiles.openfreemap.org${isDev ? " ws: wss:" : ""}`,
   // MapLibre (vector map tiles) decodes tiles in blob: web workers.
