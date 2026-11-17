@@ -69,6 +69,7 @@ export default function LocationPicker({ latitude, longitude, onPick, onAddressS
   // Create the map once.
   useEffect(() => {
     let cancelled = false;
+    let resize: ResizeObserver | null = null;
     import('leaflet').then((L) => {
       if (cancelled || !mapEl.current || mapRef.current) return;
       leafletRef.current = L;
@@ -81,13 +82,15 @@ export default function LocationPicker({ latitude, longitude, onPick, onAddressS
       if (!readOnly) map.on('click', (e: Leaflet.LeafletMouseEvent) => placePin(e.latlng.lat, e.latlng.lng, true));
       mapRef.current = map;
       // Re-measure when the container changes size (layout settling, rotation), or tiles leave gaps.
-      const resize = new ResizeObserver(() => map.invalidateSize());
+      resize = new ResizeObserver(() => {
+        if (mapRef.current === map) map.invalidateSize();
+      });
       resize.observe(mapEl.current);
-      map.once('unload', () => resize.disconnect());
       if (latitude !== null && longitude !== null) placePin(latitude, longitude, false);
     });
     return () => {
       cancelled = true;
+      resize?.disconnect();
       mapRef.current?.remove();
       mapRef.current = null;
       markerRef.current = null;

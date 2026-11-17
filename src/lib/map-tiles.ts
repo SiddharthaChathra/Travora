@@ -62,6 +62,54 @@ function addRaster(L: typeof Leaflet, map: Leaflet.Map, dark: boolean, alwaysDar
   };
 }
 
+type GlLayerInternals = {
+  _map: Leaflet.Map | null;
+  _glMap: unknown;
+  _transitionEnd: (e?: unknown) => void;
+  _zoomEnd: () => void;
+  _pinchZoom: (e?: unknown) => void;
+  _animateZoom: (e?: unknown) => void;
+  __tvGuarded?: boolean;
+};
+
+/**
+ * @maplibre/maplibre-gl-leaflet 0.1.4 schedules work for the next animation frame on resize
+ * and zoom without checking that the layer is still on a map. If the map is removed in
+ * between (e.g. a review card closing right after "Approve"), it throws
+ * "Cannot read properties of null (reading 'getZoom')". Skip those calls once the layer
+ * has been removed. Patched once per page.
+ */
+function guardAgainstRemovedMap(L: typeof Leaflet, Layer: { prototype: unknown }) {
+  const proto = Layer.prototype as GlLayerInternals;
+  if (proto.__tvGuarded) return;
+  proto.__tvGuarded = true;
+  const alive = (self: GlLayerInternals) => !!self._map && !!self._glMap;
+  for (const name of ['_zoomEnd', '_pinchZoom', '_animateZoom'] as const) {
+    const original = proto[name];
+    proto[name] = function (this: GlLayerInternals, e?: unknown) {
+      if (alive(this)) original.call(this, e);
+    };
+  }
+  // Same as the library's _transitionEnd, with the "still on a map?" check inside the frame callback.
+  proto._transitionEnd = function (this: GlLayerInternals) {
+    L.Util.requestAnimFrame(() => {
+      if (!alive(this)) return;
+      const self = this as GlLayerInternals & {
+        _map: Leaflet.Map;
+        _glMap: { _actualCanvas: HTMLElement; once: (ev: string, fn: () => void) => void; jumpTo: (o: object) => void };
+        _resizeContainer: () => void;
+      };
+      const zoom = self._map.getZoom();
+      const center = self._map.getCenter();
+      const offset = self._map.latLngToContainerPoint(self._map.getBounds().getNorthWest());
+      self._resizeContainer();
+      L.DomUtil.setTransform(self._glMap._actualCanvas, offset, 1);
+      self._glMap.once('moveend', () => self._zoomEnd());
+      self._glMap.jumpTo({ center, zoom: zoom - 1 });
+    });
+  };
+}
+
 /**
  * Adds the base map to a Leaflet map. Resolves once a layer is attached (vector if it
  * loads in time, otherwise raster). `alwaysDark` forces the dark look regardless of theme.
@@ -75,8 +123,9 @@ export async function addBasemap(
   if (!hardwareWebGL()) return addRaster(L, map, dark, opts.alwaysDark);
 
   try {
-    const [{ maplibreGL }, maplibre] = await Promise.all([import('@maplibre/maplibre-gl-leaflet'), import('maplibre-gl')]);
+    const [{ maplibreGL, MaplibreGL }, maplibre] = await Promise.all([import('@maplibre/maplibre-gl-leaflet'), import('maplibre-gl')]);
     maplibre.setWorkerUrl(MAPLIBRE_WORKER_URL);
+    guardAgainstRemovedMap(L, MaplibreGL);
     const layer = maplibreGL({ style: ofmStyle(dark), attribution: OFM_ATTRIBUTION } as Parameters<typeof maplibreGL>[0]);
     layer.addTo(map);
     const gl = layer.getMaplibreMap();
