@@ -6,6 +6,8 @@ import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
+import SettingsComingSoon from '@/components/settings/SettingsComingSoon';
+import { comingSoonTitle, settingsSlug } from '@/lib/settings-availability';
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   const { theme, toggleTheme } = useTheme();
@@ -225,7 +227,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
                   transition={{ duration: 0.1, ease: 'easeOut' }}
                   style={{ width: '100%' }}
                 >
-                  {children}
+                  {comingSoonTitle(settingsSlug(pathname)) ? <SettingsComingSoon title={comingSoonTitle(settingsSlug(pathname))!} /> : children}
                 </motion.div>
               </AnimatePresence>
             </div>

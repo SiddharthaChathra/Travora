@@ -34,6 +34,8 @@ import CreatorSubscriptionsPage from './subscriptions/page';
 import TagsMentionsPage from './tags-mentions/page';
 import TravoraVerifiedPage from './verified/page';
 import WebsitePermissionsPage from './website-permissions/page';
+import SettingsComingSoon from '@/components/settings/SettingsComingSoon';
+import { comingSoonTitle, settingsSlug } from '@/lib/settings-availability';
 
 interface SettingsRow {
   id: string;
@@ -476,6 +478,8 @@ export default function SettingsLandingPage() {
     })
     .filter(section => section.rows.length > 0);
 
+  const soonTitle = comingSoonTitle(activeView);
+  if (soonTitle) return <SettingsComingSoon title={soonTitle} />;
   if (activeView) {
     switch (activeView) {
       case 'accessibility': return <AccessibilityPage />;
@@ -647,7 +651,12 @@ export default function SettingsLandingPage() {
                       {row.icon}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>{row.title}</span>
+                      <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {row.title}
+                        {comingSoonTitle(settingsSlug(row.path)) && (
+                          <span style={{ marginLeft: 8, fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-secondary)', verticalAlign: 'middle' }}>Soon</span>
+                        )}
+                      </span>
                       <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{row.description}</span>
                     </div>
                   </div>

@@ -10,8 +10,10 @@ import { uploadMedia } from '@/lib/upload-client';
 import { createAudioContext } from '@/lib/browser';
 import SavedTrips from '@/components/trip/SavedTrips';
 import LiveComingSoon from '@/components/live/LiveComingSoon';
+import PeopleSearchResults from '@/components/home/PeopleSearchResults';
 import HomeSidePanel from '@/components/home/HomeSidePanel';
 import MessagesView from '@/components/messages/MessagesView';
+import ReelsView from '@/components/reels/ReelsView';
 import { useUnreadMessages } from '@/components/messages/useUnreadMessages';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -802,7 +804,7 @@ export default function Home() {
   // Business accounts don't use the traveller profile (levels, XP, milestones, countries).
   // Their profile is the public business page, edited from the business dashboard.
   useEffect(() => {
-    if (user?.role === 'business' && activeTab === 'profile') router.push(`/u/${user.username}`);
+    if (user && activeTab === 'profile') router.push(`/u/${user.username}`);
   }, [user, activeTab, router]);
 
 
@@ -816,121 +818,27 @@ export default function Home() {
   // Live Streaming (Discovery + Studio) States
   // ==========================================
   const [liveCategory, setLiveCategory] = useState('All');
-  const [liveGridCategory, setLiveGridCategory] = useState('All');
-  const [liveSearchQuery, setLiveSearchQuery] = useState('');
-  const [showFollowedOnly, setShowFollowedOnly] = useState(false);
-  const [isLiveSwitchingCategory, setIsLiveSwitchingCategory] = useState(false);
-  const [hasEverSwitchedLiveCategory, setHasEverSwitchedLiveCategory] = useState(false);
   const [hasLiveCreators, setHasLiveCreators] = useState(true);
-  const [activeStreams, setActiveStreams] = useState([
-    {
-      id: 'stream-1',
-      username: 'nomad_vlogs',
-      fullName: 'Alex Nomad',
-      avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=100&auto=format&fit=crop&q=80',
-      title: 'Live Trekking to Hidden Waterfalls in Bali! 🎒💦',
-      category: 'IRL',
-      viewers: 21500,
-      likes: 12400,
-      isMuted: true,
-      isVerified: true,
-      isFollowed: true,
-      thumbnail: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=600&auto=format&fit=crop&q=80',
-      videoUrl: 'https://assets.mixkit.co/videos/preview/mixkit-waterfall-in-forest-2213-large.mp4',
-      isHovered: false
-    },
-    {
-      id: 'stream-2',
-      username: 'backpack_sam',
-      fullName: 'Sam Backpacker',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
-      title: 'Manali Cold Campfire Q&A! Ask me anything 🏔️🔥',
-      category: 'Q&A',
-      viewers: 8900,
-      likes: 4500,
-      isMuted: true,
-      isVerified: false,
-      isFollowed: false,
-      thumbnail: 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?w=600&auto=format&fit=crop&q=80',
-      videoUrl: 'https://assets.mixkit.co/videos/preview/mixkit-camp-fire-in-the-woods-at-night-42289-large.mp4',
-      isHovered: false
-    },
-    {
-      id: 'stream-3',
-      username: 'wanderlust_jenny',
-      fullName: 'Jenny Wanderlust',
-      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
-      title: 'Exploring Kyoto Bamboo Forest at Dawn! ⛩️🎋',
-      category: 'Adventure',
-      viewers: 14200,
-      likes: 8200,
-      isMuted: true,
-      isVerified: true,
-      isFollowed: true,
-      thumbnail: 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?w=600&auto=format&fit=crop&q=80',
-      videoUrl: 'https://assets.mixkit.co/videos/preview/mixkit-sunlight-through-forest-trees-4841-large.mp4',
-      isHovered: false
-    },
-    {
-      id: 'stream-4',
-      username: 'culture_seeker',
-      fullName: 'Elena Rostova',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
-      title: 'Behind the Scenes at Rome Colosseum! 🏛️🇮🇹',
-      category: 'Behind the Scenes',
-      viewers: 6400,
-      likes: 3100,
-      isMuted: true,
-      isVerified: false,
-      isFollowed: false,
-      thumbnail: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?w=600&auto=format&fit=crop&q=80',
-      videoUrl: 'https://assets.mixkit.co/videos/preview/mixkit-aerial-view-of-colosseum-in-rome-43094-large.mp4',
-      isHovered: false
-    }
-  ]);
 
   // Go Live Studio wizard states
   const [createChoice, setCreateChoice] = useState<'none' | 'post' | 'live'>('none');
-  const [liveStep, setLiveStep] = useState(1);
 
   // Step 1
-  const [liveTitle, setLiveTitle] = useState('');
-  const [liveDescription, setLiveDescription] = useState('');
-  const [liveSelectedCategories, setLiveSelectedCategories] = useState<string[]>(['IRL']);
 
   // Step 2
-  const [liveThumbnail, setLiveThumbnail] = useState<string>('');
-  const [liveSource, setLiveSource] = useState<'webcam' | 'encoder'>('webcam');
-  const [streamUrl, setStreamUrl] = useState('rtmp://live.travora.com/app');
-  const [streamKey, setStreamKey] = useState('live_usr_7392a8e10c7b41e9b283d7265');
-  const [isKeyRevealed, setIsKeyRevealed] = useState(false);
 
   // Step 3
-  const [liveVisibility, setLiveVisibility] = useState<'public' | 'followers' | 'private'>('public');
-  const [allowLiveComments, setAllowLiveComments] = useState(true);
-  const [liveChatModeration, setLiveChatModeration] = useState(true);
-  const [notifyFollowers, setNotifyFollowers] = useState(true);
-  const [saveRecording, setSaveRecording] = useState(true);
-  const [liveCoppaToggle, setLiveCoppaToggle] = useState(false);
 
   // Travora Live player modal states & chat simulation ticker
-  const [viewerLiveStream, setViewerLiveStream] = useState<(typeof activeStreams)[number] | null>(null);
   const [viewerChatMessages, setViewerChatMessages] = useState<Array<{ id: string; user: string; text: string; isVerified?: boolean; avatarColor: string }>>([]);
-  const [viewerChatMessageInput, setViewerChatMessageInput] = useState('');
 
   // Shared & follow states for live viewer modal
-  const [followedCreators, setFollowedCreators] = useState<string[]>([]);
   const [showShareDropdown, setShowShareDropdown] = useState(false);
   const [shareScreen, setShareScreen] = useState<'main' | 'messages'>('main');
-  const [isCopied, setIsCopied] = useState(false);
   const shareDropdownRef = useRef<HTMLDivElement>(null);
 
   // Custom video player control states
   const [isVideoPlaying, setIsVideoPlaying] = useState(true);
-  const [videoVolume, setVideoVolume] = useState(0.8);
-  const [isVolumeHovered, setIsVolumeHovered] = useState(false);
-  const [videoQuality, setVideoQuality] = useState('720p');
-  const [showQualityMenu, setShowQualityMenu] = useState(false);
   const qualityOptions = ['1080p', '720p', '480p', 'Auto'];
   const [showPlayerControls, setShowPlayerControls] = useState(true);
   const [isLiveEdge, setIsLiveEdge] = useState(true);
@@ -939,17 +847,13 @@ export default function Home() {
 
   // Heart reactions states
   const [localHearts, setLocalHearts] = useState<Array<{ id: number; x: number; y: number; color: string; drift: number }>>([]);
-  const [otherHearts, setOtherHearts] = useState<Array<{ id: number; x: number; color: string; wobble: number }>>([]);
   const [reactionCount, setReactionCount] = useState(1420);
 
   // Chat Panel collapsible state
-  const [isChatPanelOpen, setIsChatPanelOpen] = useState(true);
-  const [isAutoTooltipHovered, setIsAutoTooltipHovered] = useState(false);
   const [isAutoScrollActive, setIsAutoScrollActive] = useState(true);
   const [isCaptionsEnabled, setIsCaptionsEnabled] = useState(false);
   const [activeCaption, setActiveCaption] = useState("Welcome to the adventure! Let me know if you can hear me. 🏔️✈️");
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [bookingDates, setBookingDates] = useState({ checkIn: '2026-07-20', checkOut: '2026-07-23' });
   const [selectedExploreDestination, setSelectedExploreDestination] = useState<(typeof baseDestinations)[number] | null>(null);
 
   // Refs
@@ -1105,37 +1009,15 @@ export default function Home() {
   }
 
   // Live Stream Dashboard States
-  const [streamStatus, setStreamStatus] = useState<'idle' | 'connecting' | 'live' | 'nodata'>('idle');
-  const [dashboardTab, setDashboardTab] = useState<'settings' | 'analytics' | 'health'>('settings');
-  const [liveChatInput, setLiveChatInput] = useState('');
-  const [liveChatMessages, setLiveChatMessages] = useState([
-    { id: '1', username: 'adventure_mike', text: 'Stunning view, where is this exactly?', timestamp: '20:46' },
-    { id: '2', username: 'flora_explores', text: '¿Puedes mostrar el equipo de cámara que estás usando?', translatedText: 'Can you show the camera gear you are using?', timestamp: '20:46' },
-    { id: '3', username: 'nomad_vlogs', text: 'C’est tellement fluide ! Stream de haute qualité.', translatedText: 'This looks so smooth! High quality stream.', timestamp: '20:47' },
-    { id: '4', username: 'backpacker_sam', text: 'Awesome connection speed.', timestamp: '20:47' }
-  ]);
-  const [isChatTranslated, setIsChatTranslated] = useState(false);
-  const [liveModerationMenuOpen, setLiveModerationMenuOpen] = useState(false);
-  const [liveShowTipBanner, setLiveShowTipBanner] = useState(true);
 
   // Count-up states for active dashboard
-  const [dashboardViewers, setDashboardViewers] = useState(0);
-  const [dashboardLikes, setDashboardLikes] = useState(0);
-  const [dashboardChatRate, setDashboardChatRate] = useState(0);
-  const [isMiniInboxOpen, setIsMiniInboxOpen] = useState(false);
   const [unreadMessages, setUnreadMessages] = useUnreadMessages(!!user);
-  const [isExpandingFullscreen, setIsExpandingFullscreen] = useState(false);
 
   // Camera Media Stream reference and Video ref
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
-  const [liveMediaStream, setLiveMediaStream] = useState<MediaStream | null>(null);
 
 
-  const [miniSlideActive, setMiniSlideActive] = useState(false);
-  const [miniActiveChatBuddy, setMiniActiveChatBuddy] = useState<string | null>(null);
-  const [miniChatInput, setMiniChatInput] = useState('');
-  const [miniSearchQuery, setMiniSearchQuery] = useState('');
   const [likedPosts, setLikedPosts] = useState<Set<string>>(new Set());
   const [savedPosts, setSavedPosts] = useState<Set<string>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
@@ -1146,12 +1028,27 @@ export default function Home() {
   const [showNotificationsDrawer, setShowNotificationsDrawer] = useState(false);
   const [notificationFilter, setNotificationFilter] = useState<'all' | 'following' | 'comments' | 'follows'>('all');
   const [showFollowRequests, setShowFollowRequests] = useState(false);
-  const [followRequests, setFollowRequests] = useState([
-    { id: 'fr-1', username: 'sam_explorer', fullName: 'Sam Explorer', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80', active: true },
-    { id: 'fr-2', username: 'jenny_travels', fullName: 'Jenny Travels', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80', active: true },
-    { id: 'fr-3', username: 'alex_vlogs', fullName: 'Alex Vlogs', avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80', active: true }
-  ]);
-  const [myFollowersCount, setMyFollowersCount] = useState(12500);
+  // Pending follow requests (private accounts), loaded when the notifications drawer opens.
+  const [followRequests, setFollowRequests] = useState<{ username: string; name: string; avatar: string | null }[]>([]);
+  useEffect(() => {
+    if (!user || !showNotificationsDrawer) return;
+    let alive = true;
+    apiFetch<{ requests: { user: { username: string; name: string; avatar: string | null } }[] }>('/api/follow-requests').then((r) => {
+      if (alive && r.ok) setFollowRequests(r.data.requests.map((x) => x.user));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [user?.id, showNotificationsDrawer]);
+  const answerFollowRequest = async (username: string, accept: boolean) => {
+    const r = await apiFetch(`/api/follow-requests/${encodeURIComponent(username)}`, { method: 'POST', json: { accept } });
+    if (r.ok) {
+      setFollowRequests((prev) => prev.filter((x) => x.username !== username));
+      showToast(accept ? `@${username} now follows you` : `Declined @${username}`);
+    } else {
+      showToast((r.data as { message?: string })?.message ?? 'Couldn’t update that request.');
+    }
+  };
   const [replyingNotificationId, setReplyingNotificationId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
 
@@ -1472,7 +1369,6 @@ export default function Home() {
   const [storyProgress, setStoryProgress] = useState(0);
 
   // Notifications State
-  const [showNotifications, setShowNotifications] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
@@ -1495,26 +1391,10 @@ export default function Home() {
   }, [user?.id]);
 
   // Settings Drawer State
-  const [showSettingsDrawer, setShowSettingsDrawer] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
   // AI Chatbot States
   const [aiChatOpen, setAiChatOpen] = useState(false);
-
-  // Direct Inbox Messages States
-  // /?tab=messages&to=<username> (the Message button on profiles) opens that chat.
-  const chatDeepLink = searchParams?.get('to')?.replace(/^@/, '').toLowerCase().match(/^[a-z0-9._]{3,30}$/)?.[0] ?? null;
-  const [activeChatBuddy, setActiveChatBuddy] = useState(chatDeepLink ?? 'backpacker_sam');
-  const [isSwitchingChat, setIsSwitchingChat] = useState(false);
-
-  const handleSwitchActiveChat = (buddy: string) => {
-    if (buddy === activeChatBuddy) return;
-    setIsSwitchingChat(true);
-    setTimeout(() => {
-      setActiveChatBuddy(buddy);
-      setIsSwitchingChat(false);
-    }, 220);
-  };
 
   const handleSwitchExploreCategory = (cat: string) => {
     if (cat === activeExploreCategory) return;
@@ -1608,23 +1488,6 @@ export default function Home() {
         return null;
     }
   };
-  const [chatInput, setChatInput] = useState('');
-  const [conversations, setConversations] = useState<Record<string, { sender: 'them' | 'me'; text: string; time: string }[]>>({
-    ...(chatDeepLink ? { [chatDeepLink]: [] } : {}),
-    'backpacker_sam': [
-      { sender: 'them', text: 'Hey, are you going to Manali next week?', time: '10:30 AM' },
-      { sender: 'me', text: 'Yes! Planning to stay near Solang Valley. How is the weather?', time: '10:32 AM' },
-      { sender: 'them', text: 'It’s amazing right now, perfect for trekking! Bring a warm jacket.', time: '10:35 AM' }
-    ],
-    'wanderlust_jenny': [
-      { sender: 'them', text: 'Loved your post! Bali was so magical.', time: 'Yesterday' },
-      { sender: 'me', text: 'Thank you! Yes, Seminyak is a dream.', time: 'Yesterday' }
-    ],
-    'nomad_alex': [
-      { sender: 'them', text: 'Do you recommend hostel stays or homestays in Goa?', time: '2 days ago' },
-      { sender: 'me', text: 'Hostels are great for meeting people, homestays are better for peace.', time: '2 days ago' }
-    ]
-  });
 
   type ApiFeedPost = {
     id: string;
@@ -1695,67 +1558,10 @@ export default function Home() {
     };
   }, [user?.id, loading]);
 
-  type ApiMessage = { id: string; text: string; senderId: string; createdAt: string };
-  const toChatMessages = (messages: ApiMessage[]) =>
-    messages.map(m => ({
-      sender: (m.senderId === user?.id ? 'me' : 'them') as 'me' | 'them',
-      text: m.text,
-      time: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    }));
-
-  // Load message history from backend DB
-  useEffect(() => {
-    if (!user) return;
-    const currentBuddy = activeChatBuddy;
-    apiFetch<{ messages: ApiMessage[] }>(`/api/messages?with=${encodeURIComponent(currentBuddy)}`)
-      .then(({ ok, data }) => {
-        if (ok) setConversations(prev => ({ ...prev, [currentBuddy]: toChatMessages(data.messages) }));
-      });
-  }, [activeChatBuddy, user]);
-
-  // Load mini chat message history from backend DB
-  useEffect(() => {
-    if (!user || !miniActiveChatBuddy) return;
-    const currentBuddy = miniActiveChatBuddy;
-    apiFetch<{ messages: ApiMessage[] }>(`/api/messages?with=${encodeURIComponent(currentBuddy)}`)
-      .then(({ ok, data }) => {
-        if (ok) setConversations(prev => ({ ...prev, [currentBuddy]: toChatMessages(data.messages) }));
-      });
-  }, [miniActiveChatBuddy, user]);
-
   // Reels list data & interactions
-  const [reels, setReels] = useState([
-    {
-      id: 'reel-1',
-      username: 'nomad_vlogs',
-      avatar: '🎥',
-      caption: 'Exploring hidden waterfalls in Bali! 💦 Nature at its finest. #travelvlog #waterfalls #bali',
-      soundtrack: 'Nomad Vlogs - Original Audio',
-      likes: 1205,
-      comments: 89,
-      imageGradient: 'linear-gradient(to bottom, #0284c7, #ff7a59, #1d6fd1)'
-    },
-    {
-      id: 'reel-2',
-      username: 'iceland_explorer',
-      avatar: '🦊',
-      caption: 'Chasing sunsets across the black sand beach in Iceland. 🌋🌊 #iceland #sunset #glacier',
-      soundtrack: 'Iceland Explorer - Soundscapes',
-      likes: 852,
-      comments: 42,
-      imageGradient: 'linear-gradient(to bottom, #111827, #1e3a8a, #0d9488)'
-    },
-    {
-      id: 'reel-3',
-      username: 'backpacker_sam',
-      avatar: '🧗‍♂️',
-      caption: 'Morning views from 4,000 meters above sea level! 🏔️☕ #mountains #hiking #camping #sunrise',
-      soundtrack: 'Backpacker Sam - Morning Chill',
-      likes: 1943,
-      comments: 112,
-      imageGradient: 'linear-gradient(to bottom, #b45309, #d97706, #10b981)'
-    }
-  ]);
+  // Reels load from the server in ReelsView; the old sample reels are gone. Kept for the explore
+  // panel and old profile tab, which match against it (now nothing to match).
+  const [reels, setReels] = useState<{ id: string; username: string; avatar: string; caption: string; soundtrack: string; likes: number; comments: number; imageGradient: string }[]>([]);
   const [activeReelIndex, setActiveReelIndex] = useState(0);
 
   // Advanced Interactive states for Reels
@@ -1764,41 +1570,7 @@ export default function Home() {
   const [followedUsers, setFollowedUsers] = useState<Set<string>>(new Set());
   const [likedReels, setLikedReels] = useState<Set<string>>(new Set());
   const [savedReels, setSavedReels] = useState<Set<string>>(new Set());
-  const [refreshPoolIndex, setRefreshPoolIndex] = useState(0);
 
-  // Pool of new reels to load on scroll-up refresh
-  const refreshPool = [
-    {
-      id: 'reel-ref-1',
-      username: 'travel_guru',
-      avatar: '🌸',
-      caption: 'Lost in the streets of Kyoto 🇯🇵. The cherry blossoms are breathtaking! #japan #kyoto #sakura',
-      soundtrack: 'Travel Guru - Kyoto Lofi Beat',
-      likes: 4521,
-      comments: 230,
-      imageGradient: 'linear-gradient(to bottom, #fbcfe8, #5aa2ff, #1659ad)'
-    },
-    {
-      id: 'reel-ref-2',
-      username: 'surf_safari',
-      avatar: '🏄‍♂️',
-      caption: 'Catching waves at dawn in Costa Rica! 🌊☀️ Pure life vibes. #puravida #surfing #travelgoals',
-      soundtrack: 'Surf Safari - Surf Rock Anthems',
-      likes: 3120,
-      comments: 115,
-      imageGradient: 'linear-gradient(to bottom, #06b6d4, #0891b2, #0369a1)'
-    },
-    {
-      id: 'reel-ref-3',
-      username: 'aurora_hunter',
-      avatar: '🌌',
-      caption: 'The northern lights dancing in Norway! 🌌✨ Unbelievable night. #aurora #norway #travel #nightsky',
-      soundtrack: 'Aurora Hunter - Cosmic Ambient',
-      likes: 7840,
-      comments: 429,
-      imageGradient: 'linear-gradient(to bottom, #022c22, #064e3b, #0f766e)'
-    }
-  ];
 
   // Your own vlogs on the old profile tab: none until that tab moves to real data (it used to
   // show other people's invented vlogs as if they were yours). Your real posts are at /u/<you>.
@@ -1873,19 +1645,8 @@ export default function Home() {
     if (isRefreshing) return;
     setIsRefreshing(true);
 
-    setTimeout(() => {
-      const nextReel = refreshPool[refreshPoolIndex % refreshPool.length];
-      setRefreshPoolIndex(prev => prev + 1);
-
-      const uniqueId = `${nextReel.id}-${Date.now()}`;
-      const newReel = { ...nextReel, id: uniqueId };
-
-      setReels(prev => [newReel, ...prev]);
-      setActiveReelIndex(0);
-      setIsRefreshing(false);
-      setShowRefreshToast(true);
-      setTimeout(() => setShowRefreshToast(false), 2000);
-    }, 1500);
+    // Reels come from the server (ReelsView); nothing to inject here.
+    setIsRefreshing(false);
   };
 
   // Scroll gesture tracking state to throttle rapid wheel scrolls
@@ -1930,19 +1691,20 @@ export default function Home() {
 
   // Search places mock dataset
   const travelDestinations = [
-    { name: 'Manali, Himachal Pradesh', count: '4.8k posts', img: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=300&auto=format&fit=crop&q=80', category: 'Mountains' },
-    { name: 'Ubud, Bali', count: '12.5k posts', img: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=300&auto=format&fit=crop&q=80', category: 'Tropical' },
-    { name: 'Seminyak, Goa', count: '9.2k posts', img: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=300&auto=format&fit=crop&q=80', category: 'Beaches' },
-    { name: 'Paris, France', count: '24.1k posts', img: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=300&auto=format&fit=crop&q=80', category: 'Cities' },
-    { name: 'Reykjavik, Iceland', count: '3.5k posts', img: 'https://images.unsplash.com/photo-1483168527879-c66136b56105?w=300&auto=format&fit=crop&q=80', category: 'Winter' },
-    { name: 'Amalfi Coast, Italy', count: '18.7k posts', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=300&auto=format&fit=crop&q=80', category: 'Cultural' }
+    { name: 'Manali, Himachal Pradesh', count: 'Mountains', img: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=300&auto=format&fit=crop&q=80', category: 'Mountains' },
+    { name: 'Ubud, Bali', count: 'Tropical', img: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=300&auto=format&fit=crop&q=80', category: 'Tropical' },
+    { name: 'Palolem, Goa', count: 'Beaches', img: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=300&auto=format&fit=crop&q=80', category: 'Beaches' },
+    { name: 'Paris, France', count: 'Cities', img: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=300&auto=format&fit=crop&q=80', category: 'Cities' },
+    { name: 'Reykjavik, Iceland', count: 'Winter', img: 'https://images.unsplash.com/photo-1483168527879-c66136b56105?w=300&auto=format&fit=crop&q=80', category: 'Winter' },
+    { name: 'Amalfi Coast, Italy', count: 'Cultural', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=300&auto=format&fit=crop&q=80', category: 'Cultural' }
   ];
 
 
   // Creator state
   const [newPostCaption, setNewPostCaption] = useState('');
+  // A post with a video can be shared as a reel (short) or a vlog (longer); photos are always posts.
+  const [postKind, setPostKind] = useState<'post' | 'reel' | 'vlog'>('post');
   const [newPostLocation, setNewPostLocation] = useState('');
-  const [selectedPresetImageIndex, setSelectedPresetImageIndex] = useState(0);
   const creatorPresets = [
     'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600&auto=format&fit=crop&q=80',
     'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=600&auto=format&fit=crop&q=80',
@@ -1956,14 +1718,6 @@ export default function Home() {
   const [taggedFriends, setTaggedFriends] = useState<string[]>(['@wanderlust.jenny', '@markstravels']);
   const [friendInput, setFriendInput] = useState('');
   const [selectedCategories, setSelectedCategories] = useState<string[]>(['Mountains', 'Adventure']);
-  const [scheduleDate, setScheduleDate] = useState('2026-07-04');
-  const [scheduleTime, setScheduleTime] = useState('12:00');
-  const [visibility, setVisibility] = useState<'public' | 'followers' | 'private'>('public');
-  const [allowComments, setAllowComments] = useState(true);
-  const [crossPostFacebook, setCrossPostFacebook] = useState(false);
-  const [crossPostTwitter, setCrossPostTwitter] = useState(false);
-  const [crossPostTiktok, setCrossPostTiktok] = useState(false);
-  const [sendNotification, setSendNotification] = useState(true);
   const [previewCarouselIndex, setPreviewCarouselIndex] = useState(0);
   const [locationSuggestionsExpanded, setLocationSuggestionsExpanded] = useState(false);
   const [isPreviewLiked, setIsPreviewLiked] = useState(false);
@@ -2014,7 +1768,6 @@ export default function Home() {
   const [loadedFeedImages, setLoadedFeedImages] = useState<Record<string, boolean>>({});
   const [showSwitchDropdown, setShowSwitchDropdown] = useState(false);
   const [isSwitchCompressing, setIsSwitchCompressing] = useState(false);
-  const [hoveredVlogId, setHoveredVlogId] = useState<string | null>(null);
   const [showBellNotifications, setShowBellNotifications] = useState(false);
   const [toasts, setToasts] = useState<{ id: string; message: string }[]>([]);
   const [globalMousePos, setGlobalMousePos] = useState({ x: -1000, y: -1000 });
@@ -2067,10 +1820,10 @@ export default function Home() {
 
   // --- DESTINATION DISCOVERY REDESIGN HELPERS & EFFECTS ---
   const heroDestinations = [
-    { name: 'Ubud, Bali', desc: "Experience the calming spiritual energy, lush green rice terraces, and beautiful waterfalls of Bali's cultural heart.", visitors: '12.5k posts', rating: '4.9', stars: '★★★★★', img: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=800&auto=format&fit=crop&q=80' },
-    { name: 'Reykjavik, Iceland', desc: 'Marvel at the magical Northern lights, geothermal pools, and active volcanoes in this icy Nordic wonderland.', visitors: '3.5k posts', rating: '4.8', stars: '★★★★½', img: 'https://images.unsplash.com/photo-1483168527879-c66136b56105?w=800&auto=format&fit=crop&q=80' },
-    { name: 'Amalfi Coast, Italy', desc: 'Wander along vertical cliffs, colorful fishing villages, and cliffside lemon gardens overlooking the Tyrrhenian Sea.', visitors: '18.7k posts', rating: '4.9', stars: '★★★★★', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=800&auto=format&fit=crop&q=80' },
-    { name: 'Manali, Himachal Pradesh', desc: 'Explore snow-covered valleys, local wooden temples, and active winter sports routes in the high Himalayas.', visitors: '4.8k posts', rating: '4.7', stars: '★★★★½', img: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=800&auto=format&fit=crop&q=80' }
+    { name: 'Ubud, Bali', desc: "Experience the calming spiritual energy, lush green rice terraces, and beautiful waterfalls of Bali's cultural heart.", img: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=800&auto=format&fit=crop&q=80' },
+    { name: 'Reykjavik, Iceland', desc: 'Marvel at the magical Northern lights, geothermal pools, and active volcanoes in this icy Nordic wonderland.', img: 'https://images.unsplash.com/photo-1483168527879-c66136b56105?w=800&auto=format&fit=crop&q=80' },
+    { name: 'Amalfi Coast, Italy', desc: 'Wander along vertical cliffs, colorful fishing villages, and cliffside lemon gardens overlooking the Tyrrhenian Sea.', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=800&auto=format&fit=crop&q=80' },
+    { name: 'Manali, Himachal Pradesh', desc: 'Explore snow-covered valleys, local wooden temples, and active winter sports routes in the high Himalayas.', img: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=800&auto=format&fit=crop&q=80' }
   ];
 
   // Synthesize Web Audio click/pop sound dynamically without audio assets
@@ -2301,124 +2054,6 @@ export default function Home() {
     return () => clearInterval(interval);
   }, [showStoryViewer, activeStoryIndex, stories]);
 
-  // Direct Inbox Messages Handlers
-  const handleSendMiniMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!miniActiveChatBuddy || !miniChatInput.trim()) return;
-
-    const newMsg = {
-      sender: 'me' as const,
-      text: miniChatInput.trim(),
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    };
-
-    setConversations((prev) => ({
-      ...prev,
-      [miniActiveChatBuddy]: [...(prev[miniActiveChatBuddy] || []), newMsg]
-    }));
-    const messageText = miniChatInput.trim();
-    setMiniChatInput('');
-
-    // Save user message to database (the server records the logged-in user as sender)
-    apiFetch('/api/messages', { method: 'POST', json: { receiverUsername: miniActiveChatBuddy, text: messageText } });
-
-    // Buddy Auto response
-    const currentBuddy = miniActiveChatBuddy;
-    setTimeout(() => {
-      const responses: Record<string, string[]> = {
-        'backpacker_sam': [
-          'Wow, that sounds awesome! 🏔️ Can’t wait to meet up.',
-          'Let’s catch up later, going out for a trek now! 🚶‍♂️',
-          'Perfect! Let me know if you need anything from the local guides.'
-        ],
-        'wanderlust_jenny': [
-          'Amazing! Bali has so many hidden gems. 🌴',
-          'Are you visiting Ubud soon?',
-          'Let’s meet at the beach club! 🍹'
-        ],
-        'nomad_alex': [
-          'Definitely, let’s sync up. 🚀',
-          'Sounds good! Let me check my itinerary.',
-          'Good choice. Homestays are lovely.'
-        ]
-      };
-
-      const buddyResponses = responses[currentBuddy] || ['Nice! Let me know.'];
-      const randomResponse = buddyResponses[Math.floor(Math.random() * buddyResponses.length)];
-
-      const replyMsg = {
-        sender: 'them' as const,
-        text: randomResponse,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      };
-
-      // Demo-only reply for the sample buddies; never persisted.
-      setConversations((prev) => ({
-        ...prev,
-        [currentBuddy]: [...(prev[currentBuddy] || []), replyMsg]
-      }));
-    }, 1200);
-  };
-
-  const handleSendMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chatInput.trim()) return;
-
-    const newMsg = {
-      sender: 'me' as const,
-      text: chatInput.trim(),
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    };
-
-    setConversations((prev) => ({
-      ...prev,
-      [activeChatBuddy]: [...(prev[activeChatBuddy] || []), newMsg]
-    }));
-    const messageText = chatInput.trim();
-    setChatInput('');
-
-    // Save message to database (the server records the logged-in user as sender)
-    apiFetch('/api/messages', { method: 'POST', json: { receiverUsername: activeChatBuddy, text: messageText } });
-
-    // Buddy Auto response
-    setTimeout(() => {
-      const responses: Record<string, string[]> = {
-        'backpacker_sam': [
-          'Wow, that sounds awesome! 🏔️ Can’t wait to meet up.',
-          'Let’s catch up later, going out for a trek now! 🚶‍♂️',
-          'Perfect! Let me know if you need anything from the local guides.'
-        ],
-        'wanderlust_jenny': [
-          'Amazing! Bali has so many hidden gems. 🌴',
-          'Are you visiting Ubud soon?',
-          'Let’s meet at the beach club! 🍹'
-        ],
-        'nomad_alex': [
-          'Definitely, let’s sync up. 🚀',
-          'Sounds good! Let me check my itinerary.',
-          'Good choice. Homestays are lovely.'
-        ]
-      };
-
-      // Only the built-in sample contacts reply automatically; real people reply themselves.
-      const buddyResponses = responses[activeChatBuddy];
-      if (!buddyResponses) return;
-      const randomResponse = buddyResponses[Math.floor(Math.random() * buddyResponses.length)];
-
-      const replyMsg = {
-        sender: 'them' as const,
-        text: randomResponse,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      };
-
-      // Demo-only reply for the sample buddies; never persisted.
-      setConversations((prev) => ({
-        ...prev,
-        [activeChatBuddy]: [...(prev[activeChatBuddy] || []), replyMsg]
-      }));
-    }, 1200);
-  };
-
   // Like Toggle
   const toggleLike = async (id: string) => {
     const isCurrentlyLiked = likedPosts.has(id);
@@ -2521,6 +2156,7 @@ export default function Home() {
       method: 'POST',
       json: {
         caption: newPostCaption.trim(),
+        kind: media.some((m) => m.type === 'video') ? postKind : 'post',
         location: stripEmojis(newPostLocation.trim()) || undefined,
         media
       }
@@ -2554,6 +2190,7 @@ export default function Home() {
       setTaggedFriends([]);
       setSelectedCategories(['Adventure']);
       setPostImages([]);
+      setPostKind('post');
 
       showToast('Post published successfully! ✨');
       setActiveTab('home');
@@ -2633,7 +2270,6 @@ export default function Home() {
   // --- PROFILE DASHBOARD REDESIGN STATES ---
   const [profileTab, setProfileTab] = useState<'posts' | 'saved' | 'milestones' | 'trail'>('posts');
   const [selectedHighlight, setSelectedHighlight] = useState<string | null>(null);
-  const [selectedMilestone, setSelectedMilestone] = useState<(typeof milestones)[number] | null>(null);
   const [editFullName, setEditFullName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editEmail, setEditEmail] = useState('');
@@ -2649,63 +2285,8 @@ export default function Home() {
     setEditEmail(user.email || '');
   }
 
-  // Mock User Posts dataset (Polaroid travel postcards)
-  const [userPosts, setUserPosts] = useState([
-    {
-      id: 'up-1',
-      title: 'Sunrise over Ubud rice terraces',
-      location: 'Ubud, Bali',
-      img: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=600&auto=format&fit=crop&q=80',
-      likes: 412,
-      comments: 32,
-      category: 'Tropical'
-    },
-    {
-      id: 'up-2',
-      title: 'Solo bike ride through the mountain pass',
-      location: 'Khardung La, Ladakh',
-      img: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=600&auto=format&fit=crop&q=80',
-      likes: 624,
-      comments: 48,
-      category: 'Mountains'
-    },
-    {
-      id: 'up-3',
-      title: 'Golden sunset at Fushimi Inari',
-      location: 'Kyoto, Japan',
-      img: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=600&auto=format&fit=crop&q=80',
-      likes: 589,
-      comments: 41,
-      category: 'Cultural'
-    },
-    {
-      id: 'up-4',
-      title: 'Eiffel Tower from the streets of Paris',
-      location: 'Paris, France',
-      img: 'https://images.unsplash.com/photo-1483168527879-c66136b56105?w=600&auto=format&fit=crop&q=80',
-      likes: 832,
-      comments: 72,
-      category: 'Cities'
-    },
-    {
-      id: 'up-5',
-      title: 'Camping under a blanket of stars',
-      location: 'Nubra Valley, India',
-      img: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600&auto=format&fit=crop&q=80',
-      likes: 914,
-      comments: 89,
-      category: 'Mountains'
-    },
-    {
-      id: 'up-6',
-      title: 'Hidden cave pool swimming',
-      location: 'Seminyak, Goa',
-      img: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80',
-      likes: 351,
-      comments: 18,
-      category: 'Beaches'
-    }
-  ]);
+  // The old in-page profile grid; the real profile lives at /u/<username>.
+  const userPosts: { id: string; title: string; location: string; img: string; likes: number; comments: number; category: string }[] = [];
 
   // Mock Highlights / Stories data (no emojis)
   const highlights = [
@@ -2889,7 +2470,7 @@ export default function Home() {
   useEffect(() => {
     if (activeTab === 'profile') {
       const postsTarget = profileOwnerUser ? parseInt(profileOwnerUser.postsCount) : userPosts.length;
-      const followersTarget = profileOwnerUser ? 24800 : myFollowersCount;
+      const followersTarget = 0;
       const followingTarget = profileOwnerUser ? 412 : 595;
       const countriesTarget = profileOwnerUser ? parseInt(profileOwnerUser.countriesCount) : 6;
       const badgesTarget = profileOwnerUser ? parseInt(profileOwnerUser.badgesCount) : milestones.filter(m => m.unlocked).length;
@@ -2940,7 +2521,7 @@ export default function Home() {
 
       return () => clearInterval(interval);
     }
-  }, [activeTab, profileOwnerUser, userPosts, milestones, myFollowersCount]);
+  }, [activeTab, profileOwnerUser, userPosts, milestones]);
 
   /** Other people's profiles are real pages (/u/<username>) with live data, privacy and badges. */
   const openUserProfile = (username: string) => {
@@ -3867,6 +3448,16 @@ export default function Home() {
                     ))
                   }
                 </div>
+                <h3 className="drawer-search-section-title">People</h3>
+                <div className="drawer-search-results">
+                  <PeopleSearchResults
+                    query={searchQuery}
+                    onPick={(username) => {
+                      setShowSearchDrawer(false);
+                      router.push(`/u/${username}`);
+                    }}
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -3912,6 +3503,7 @@ export default function Home() {
 
               <div className="instagram-drawer-content" style={{ padding: '0 24px' }}>
 
+                {followRequests.length > 0 && (<>
                 <div className="drawer-notification-section-title">Follow requests</div>
                 <div className="follow-requests-card" onClick={() => { playUISound('click'); setShowFollowRequests(!showFollowRequests); }}>
                   <div className="follow-requests-icon-wrapper">
@@ -3919,7 +3511,7 @@ export default function Home() {
                   </div>
                   <div className="follow-requests-info">
                     <span className="follow-requests-title">Follow requests</span>
-                    <span className="follow-requests-subtitle">test_explorer + {followRequests.length + 7} others</span>
+                    <span className="follow-requests-subtitle">@{followRequests[0].username}{followRequests.length > 1 ? ` + ${followRequests.length - 1} other${followRequests.length > 2 ? 's' : ''}` : ''}</span>
                   </div>
                   <div className="follow-requests-indicator" style={{ transform: showFollowRequests ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.3s ease' }}>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-muted)' }}>
@@ -3959,7 +3551,7 @@ export default function Home() {
                       ) : (
                         followRequests.map((req) => (
                           <motion.div
-                            key={req.id}
+                            key={req.username}
                             variants={requestItemVariants}
                             style={{
                               display: 'flex',
@@ -3982,7 +3574,7 @@ export default function Home() {
                                 flexShrink: 0
                               }}
                             >
-                              <img src={req.avatar} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              {req.avatar ? <img src={req.avatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span aria-hidden="true" style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--primary)', color: '#ffffff', fontWeight: 800 }}>{(req.name || req.username).slice(0, 1).toUpperCase()}</span>}
                             </motion.div>
                             <motion.div
                               variants={requestUsernameVariants}
@@ -3997,7 +3589,7 @@ export default function Home() {
                                 @{req.username}
                               </span>
                               <span style={{ fontSize: '11px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                Active now
+                                {req.name || 'Wants to follow you'}
                               </span>
                             </motion.div>
                             <motion.div
@@ -4013,9 +3605,7 @@ export default function Home() {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   playUISound('click');
-                                  showToast(`Confirmed follow request from @${req.username}`);
-                                  setFollowRequests(prev => prev.filter(r => r.id !== req.id));
-                                  setMyFollowersCount(prev => prev + 1);
+                                  void answerFollowRequest(req.username, true);
                                 }}
                                 style={{
                                   padding: '6px 12px',
@@ -4032,8 +3622,7 @@ export default function Home() {
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   playUISound('click');
-                                  showToast(`Deleted follow request from @${req.username}`);
-                                  setFollowRequests(prev => prev.filter(r => r.id !== req.id));
+                                  void answerFollowRequest(req.username, false);
                                 }}
                                 style={{
                                   padding: '6px 12px',
@@ -4055,6 +3644,7 @@ export default function Home() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+                </>)}
 
                 <div className="drawer-notification-section-title">This week</div>
 
@@ -4164,22 +3754,11 @@ export default function Home() {
                             className="notification-btn-confirm"
                             onClick={() => {
                               playUISound('click');
-                              showToast(`Confirmed follow request from @${n.username}`);
-                              setNotifications(prev => prev.filter(item => item.id !== n.id));
-                              setMyFollowersCount(prev => prev + 1);
+                              setShowNotificationsDrawer(false);
+                              router.push(`/u/${n.username}`);
                             }}
                           >
-                            Confirm
-                          </button>
-                          <button
-                            className="notification-btn-delete"
-                            onClick={() => {
-                              playUISound('click');
-                              showToast(`Deleted follow request from @${n.username}`);
-                              setNotifications(prev => prev.filter(item => item.id !== n.id));
-                            }}
-                          >
-                            Delete
+                            View profile
                           </button>
                         </div>
                       )}
@@ -4807,23 +4386,6 @@ export default function Home() {
                           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)' }}>{user.username}</span>
-                              {user.role !== 'business' && (
-                              <span
-                                style={{
-                                  fontSize: '9px',
-                                  fontWeight: 800,
-                                  color: 'var(--primary)',
-                                  background: 'rgba(29, 111, 209,0.1)',
-                                  padding: '1px 5px',
-                                  borderRadius: '6px',
-                                  border: '1px solid rgba(29, 111, 209,0.15)',
-                                  textTransform: 'uppercase',
-                                  letterSpacing: '0.3px'
-                                }}
-                              >
-                                Lv. 4
-                              </span>
-                              )}
                             </div>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 500 }}>{user.fullName}</div>
                           </div>
@@ -4998,243 +4560,7 @@ export default function Home() {
 
               {/* VIEW 2: REELS (DESKTOP ALIGNED) */}
               {activeTab === 'reels' && (
-                <div className="reels-desktop-layout" onWheel={handleReelsWheel}>
-                  {/* Refresh Overlay / Spinner */}
-                  {isRefreshing && (
-                    <div className="reels-refresh-spinner-popup">
-                      <svg className="reels-refresh-spinner" viewBox="0 0 50 50">
-                        <circle className="path" cx="25" cy="25" r="20" fill="none" strokeWidth="5" stroke="currentColor"></circle>
-                      </svg>
-                      <span>Refreshing feed...</span>
-                    </div>
-                  )}
-
-                  {/* Refresh Toast Confirmation */}
-                  {showRefreshToast && (
-                    <div className="reels-refresh-toast">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px', color: '#10b981' }}>
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                      <span>Feed refreshed!</span>
-                    </div>
-                  )}
-
-                  {/* Slidable track container for smooth vertical animation */}
-                  <div
-                    className="reels-track"
-                    style={{
-                      transform: `translateY(-${activeReelIndex * 100}%)`
-                    }}
-                  >
-                    {reels.map((reel, rIdx) => {
-                      const isLiked = likedReels.has(reel.id);
-                      const isSaved = savedReels.has(reel.id);
-                      const isFollowing = followedUsers.has(reel.username);
-
-                      return (
-                        <div
-                          className="reels-center-wrapper"
-                          key={reel.id}
-                          style={{
-                            opacity: rIdx === activeReelIndex ? 1 : 0.3,
-                            transform: `scale(${rIdx === activeReelIndex ? 1 : 0.95})`,
-                            transition: 'opacity 0.5s ease, transform 0.5s ease',
-                            pointerEvents: rIdx === activeReelIndex ? 'auto' : 'none'
-                          }}
-                        >
-
-                          {/* Inner Centered Container to anchor left details and right actions */}
-                          <div className="reels-inner-container">
-
-                            {/* Left Column: Creator details & Caption (Desktop-only, hidden on mobile via CSS) */}
-                            <div className="reels-details-left-side">
-                              <div className="reels-details-left-container">
-
-                                <div className="reel-user-row-new">
-                                  <div className="reel-user-avatar-new" onClick={() => openUserProfile(reel.username)} style={{ cursor: 'pointer' }}>
-                                    {renderAvatar(reel.username, 36)}
-                                  </div>
-                                  <div className="reel-user-name-info">
-                                    <span className="reel-username-new" onClick={() => openUserProfile(reel.username)} style={{ cursor: 'pointer' }}>
-                                      {reel.username}
-                                    </span>
-                                    <span className="reel-bullet-separator">•</span>
-                                    <FollowButton
-                                      isFollowing={isFollowing}
-                                      onToggle={() => toggleFollowUser(reel.username)}
-                                    />
-                                  </div>
-                                </div>
-
-                                <div className="reel-caption-container-new">
-                                  <p className="reel-caption-new">
-                                    {reel.caption}
-                                  </p>
-                                </div>
-
-                                <div className="reel-soundtrack-new">
-                                  <svg className="music-icon-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M9 18V5l12-2v13"></path>
-                                    <circle cx="6" cy="18" r="3"></circle>
-                                    <circle cx="18" cy="16" r="3"></circle>
-                                  </svg>
-                                  <div className="music-text-scroll-container">
-                                    <span className="music-text-scroll">{reel.soundtrack}</span>
-                                  </div>
-                                </div>
-
-                                
-
-                              </div>
-                            </div>
-
-                            {/* Middle Column: Immersive Video Card */}
-                            <div className="reels-desktop-card" style={{ background: reel.imageGradient }}>
-                              <div className="reel-gradient-overlay" />
-
-                              {/* Play/Pause overlay button indicator */}
-                              <div className="reel-play-indicator-overlay">
-                                <svg width="24" height="24" fill="white" viewBox="0 0 24 24">
-                                  <path d="M8 5v14l11-7z" />
-                                </svg>
-                              </div>
-
-                              {/* Mobile overlay details (Visible only on mobile/tablet via CSS) */}
-                              <div className="reel-mobile-overlay-details">
-                                <div className="reel-user-row-new">
-                                  {renderAvatar(reel.username, 32)}
-                                  <span className="reel-username-new">{reel.username}</span>
-                                  <span className="reel-bullet-separator">•</span>
-                                  <FollowButton
-                                    isFollowing={isFollowing}
-                                    onToggle={() => toggleFollowUser(reel.username)}
-                                  />
-                                </div>
-                                <p className="reel-caption-new">{reel.caption}</p>
-                                <div className="reel-soundtrack-new">
-                                  <svg className="music-icon-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path d="M9 18V5l12-2v13"></path>
-                                    <circle cx="6" cy="18" r="3"></circle>
-                                    <circle cx="18" cy="16" r="3"></circle>
-                                  </svg>
-                                  <span>{reel.soundtrack}</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Right Column: Interaction Action Buttons */}
-                            <div className="reels-desktop-actions-column-new">
-
-                              {/* Like Button */}
-                              <div className="reel-action-item">
-                                <button
-                                  className={`reels-action-circle-btn-new ${isLiked ? 'liked' : ''}`}
-                                  onClick={() => toggleLikeReel(reel.id)}
-                                  title={isLiked ? "Unlike" : "Like"}
-                                >
-                                  <svg width="24" height="24" viewBox="0 0 24 24" fill={isLiked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                                  </svg>
-                                </button>
-                                <span className="reel-action-count">{formatCount(reel.likes)}</span>
-                              </div>
-
-                              {/* Comment Button */}
-                              <div className="reel-action-item">
-                                <button
-                                  className="reels-action-circle-btn-new"
-                                  onClick={() => alert('Comments drawer open')}
-                                  title="Comment"
-                                >
-                                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                                  </svg>
-                                </button>
-                                <span className="reel-action-count">{formatCount(reel.comments)}</span>
-                              </div>
-
-                              {/* Share Button */}
-                              <div className="reel-action-item">
-                                <button
-                                  className="reels-action-circle-btn-new"
-                                  onClick={() => alert('Copied Reel link!')}
-                                  title="Share"
-                                >
-                                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: 'rotate(-20deg) translate(0px, 1px)', transformOrigin: 'center' }}>
-                                    <line x1="22" y1="2" x2="11" y2="13" />
-                                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                                  </svg>
-                                </button>
-                                <span className="reel-action-count" style={{ display: 'none' }}>Share</span>
-                              </div>
-
-                              {/* Save / Bookmark Button */}
-                              <div className="reel-action-item">
-                                <button
-                                  className={`reels-action-circle-btn-new ${isSaved ? 'saved' : ''}`}
-                                  onClick={() => toggleSaveReel(reel.id)}
-                                  title={isSaved ? "Unsave" : "Save"}
-                                >
-                                  <svg width="24" height="24" viewBox="0 0 24 24" fill={isSaved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-                                  </svg>
-                                </button>
-                                <span className="reel-action-count" style={{ display: 'none' }}>Save</span>
-                              </div>
-
-                              {/* More Options Button */}
-                              <div className="reel-action-item">
-                                <button
-                                  className="reels-action-circle-btn-new"
-                                  onClick={() => alert('Options drawer open')}
-                                  title="More options"
-                                >
-                                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                                    <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-                                    <circle cx="6" cy="12" r="1.5" fill="currentColor" />
-                                    <circle cx="18" cy="12" r="1.5" fill="currentColor" />
-                                  </svg>
-                                </button>
-                              </div>
-
-                              {/* Rotating Audio Icon */}
-                              <div className="reel-audio-vinyl-wrapper" title="Audio track">
-                                <div className="reel-audio-avatar-square">
-                                  {renderAvatar(reel.username, 24)}
-                                </div>
-                              </div>
-
-                            </div>
-
-                          </div>
-
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Fixed Navigation Column at right middle edge of screen */}
-                  <div className="reels-navigation-column">
-                    <button
-                      className="reels-nav-arrow-new"
-                      onClick={handlePrevReel}
-                      title="Previous Reel (Scroll up / Pull to refresh)"
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="18 15 12 9 6 15" />
-                      </svg>
-                    </button>
-                    <button
-                      className="reels-nav-arrow-new"
-                      onClick={handleNextReel}
-                      title="Next Reel (Scroll down)"
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="6 9 12 15 18 9" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
+                <ReelsView onCreate={() => { setActiveTab('create'); setCreateChoice('post'); }} />
               )}
 
               {/* VIEW 3: INBOX MESSAGES (DESKTOP LAYOUT) */}
@@ -5540,24 +4866,8 @@ export default function Home() {
                       </div>
 
                       <div className="explore-popular-hero-stats">
-                        <div className="explore-hero-stat-item">
-                          <span className="explore-hero-stat-label">DAILY VISITORS</span>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span className="live-stat-dot-pulse"></span>
-                            <span className="explore-hero-stat-value count-up">
-                              {heroDestinations[heroIndex].visitors}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="explore-hero-stat-divider" />
-                        <div className="explore-hero-stat-item">
-                          <span className="explore-hero-stat-label">RATING</span>
-                          <span className="explore-hero-stat-value count-up">
-                            {heroDestinations[heroIndex].rating} <span style={{ color: '#f59e0b', fontSize: '9px' }}>{heroDestinations[heroIndex].stars}</span>
-                          </span>
-                        </div>
-                        <button className="explore-hero-cta-btn btn-shimmer-sweep">
-                          Explore
+                        <button type="button" className="explore-hero-cta-btn btn-shimmer-sweep" onClick={() => router.push('/trips')}>
+                          Plan a trip
                           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft: '4px' }}>
                             <line x1="5" y1="12" x2="19" y2="12" />
                             <polyline points="12 5 19 12 12 19" />
@@ -5787,36 +5097,15 @@ export default function Home() {
                             <div className="palette-no-results">No matching destinations found.</div>
                           )}
 
-                          <div className="palette-section-title" style={{ marginTop: '16px' }}>MATCHING PEOPLE & LOCAL BUDDIES</div>
-                          {[
-                            { username: 'wanderlust_jenny', fullName: 'Jenny Wanderlust', relation: 'Suggested for you', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80' },
-                            { username: 'backpacker_sam', fullName: 'Backpacker Sam', relation: 'Followed by nomad_vlogs + 2 others', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80' },
-                            { username: 'stay_luxury_bali', fullName: 'Luxury Bali Stays', relation: 'Suggested Stay partner', avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80' },
-                            { username: 'nomad_alex', fullName: 'Alex Nomad', relation: 'Digital Nomad Expert', avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80' },
-                            { username: 'nature_explorer', fullName: 'Nature Explorer', relation: 'Hiking Guide', avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80' },
-                            { username: 'sid_vlogs', fullName: 'Siddharth Vlogs', relation: 'Travel Vlogger', avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=100&auto=format&fit=crop&q=80' },
-                            { username: 'wander_soul', fullName: 'Wandering Soul', relation: 'Adventure Seeker', avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&auto=format&fit=crop&q=80' }
-                          ]
-                            .filter(buddy => buddy.username.toLowerCase().includes(searchQuery.toLowerCase()) || buddy.fullName.toLowerCase().includes(searchQuery.toLowerCase()))
-                            .map((buddy, idx) => (
-                              <div
-                                key={idx}
-                                className="palette-result-item"
-                                onClick={() => {
-                                  setActiveTab('messages');
-                                  setActiveChatBuddy(buddy.username);
-                                  setShowCommandPalette(false);
-                                  playUISound('tap');
-                                  showToast(`Chatting with @${buddy.username} ✨`);
-                                }}
-                              >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                  <img src={buddy.avatar} alt="avatar" style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }} />
-                                  <span className="result-name">@{buddy.username} ({buddy.fullName})</span>
-                                </div>
-                                <span className="result-category" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Chat Now</span>
-                              </div>
-                            ))}
+                          <div className="palette-section-title" style={{ marginTop: '16px' }}>PEOPLE</div>
+                          <PeopleSearchResults
+                            query={searchQuery}
+                            onPick={(username) => {
+                              setShowCommandPalette(false);
+                              playUISound('tap');
+                              router.push(`/u/${username}`);
+                            }}
+                          />
                         </div>
                       </div>
                     </div>
@@ -6213,6 +5502,27 @@ export default function Home() {
                               )}
                             </div>
 
+                            {/* Share as post, reel or vlog (only for videos) */}
+                            {postImages.some((u) => uploadedMediaTypes[u] === 'video') && (
+                              <div className="form-group" role="radiogroup" aria-label="Share as">
+                                <span className="form-label">Share as</span>
+                                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                  {([['post', 'Post'], ['reel', 'Reel (short video)'], ['vlog', 'Vlog']] as const).map(([k, label]) => (
+                                    <button
+                                      key={k}
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={postKind === k}
+                                      onClick={() => setPostKind(k)}
+                                      style={{ minHeight: '40px', padding: '0 14px', borderRadius: '999px', fontWeight: 700, fontSize: '13px', cursor: 'pointer', border: postKind === k ? '1.5px solid var(--primary)' : '1.5px solid var(--input-border)', background: postKind === k ? 'rgba(29, 111, 209, 0.1)' : 'var(--input-bg)', color: postKind === k ? 'var(--primary)' : 'var(--text-secondary)' }}
+                                    >
+                                      {label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
                             {/* Caption Textarea */}
                             <div className="form-group">
                               <div className="label-row">
@@ -6348,198 +5658,18 @@ export default function Home() {
                       {currentStep === 3 && (
                         <div className="creator-glass-card editor-form-card animate-fade-in">
                           <div className="panel-header">
-                            <h3 className="panel-title">Settings & Schedule</h3>
-                            <p className="panel-desc">Configure publication timing, target audience, and syndication options.</p>
+                            <h3 className="panel-title">Who sees it</h3>
+                            <p className="panel-desc">Posts follow your account’s privacy setting.</p>
                           </div>
 
                           {/* Cohesive Bordered Card Block for scheduling & configurations */}
                           <div className="creator-inner-glass-card">
-
-                            {/* Schedule Section */}
-                            <div className="form-group schedule-form-section">
-                              <label className="form-label" style={{ display: 'block', marginBottom: '10px' }}>Schedule Post</label>
-                              <div className="scheduler-inputs">
-                                <div className="input-group">
-                                  <span className="scheduler-icon">
-                                    {/* Line SVG Calendar */}
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                                      <line x1="16" y1="2" x2="16" y2="6" />
-                                      <line x1="8" y1="2" x2="8" y2="6" />
-                                      <line x1="3" y1="10" x2="21" y2="10" />
-                                    </svg>
-                                  </span>
-                                  <input
-                                    type="date"
-                                    className="form-input-premium schedule-date-picker"
-                                    value={scheduleDate}
-                                    onChange={(e) => setScheduleDate(e.target.value)}
-                                  />
-                                </div>
-                                <div className="input-group">
-                                  <span className="scheduler-icon">
-                                    {/* Line SVG Alarm Clock */}
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                      <circle cx="12" cy="12" r="10" />
-                                      <polyline points="12 6 12 12 16 14" />
-                                    </svg>
-                                  </span>
-                                  <input
-                                    type="time"
-                                    className="form-input-premium schedule-time-picker"
-                                    value={scheduleTime}
-                                    onChange={(e) => setScheduleTime(e.target.value)}
-                                  />
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Post Visibility */}
-                            <div className="form-group" style={{ marginTop: '24px' }}>
-                              <label className="form-label">Post Visibility</label>
-                              <div className="visibility-options-grid">
-                                {[
-                                  { key: 'public', title: 'Public', desc: 'Anyone on Travora can see this post' },
-                                  { key: 'followers', title: 'Followers Only', desc: 'Only your active followers can view' },
-                                  { key: 'private', title: 'Private (Only Me)', desc: 'Hidden completely from other users' }
-                                ].map(option => (
-                                  <label key={option.key} className={`visibility-radio-card ${visibility === option.key ? 'active' : ''}`}>
-                                    <input
-                                      type="radio"
-                                      name="visibility-selection"
-                                      value={option.key}
-                                      checked={visibility === option.key}
-                                      onChange={() => setVisibility(option.key as typeof visibility)}
-                                      className="sr-only"
-                                    />
-                                    <span className="radio-indicator"></span>
-                                    <span className="radio-content">
-                                      <span className="radio-title">{option.title}</span>
-                                      <span className="radio-description">{option.desc}</span>
-                                    </span>
-                                  </label>
-                                ))}
-                              </div>
-                            </div>
-
-                            {/* Feature Toggles List */}
-                            <div className="toggles-list-section" style={{ marginTop: '24px' }}>
-                              {/* Allow Comments */}
-                              <div className="toggle-switch-row">
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                  <span className="platform-logo-icon">
-                                    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-                                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                                    </svg>
-                                  </span>
-                                  <div className="toggle-info">
-                                    <span className="toggle-label-title">Allow Comments</span>
-                                    <span className="toggle-label-desc">Let followers interact and leave comments on this post</span>
-                                  </div>
-                                </div>
-                                <label className="switch">
-                                  <input
-                                    type="checkbox"
-                                    checked={allowComments}
-                                    onChange={(e) => setAllowComments(e.target.checked)}
-                                  />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-
-                              {/* Cross Post Facebook */}
-                              <div className="toggle-switch-row">
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                  <span className="platform-logo-icon">
-                                    <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
-                                      <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c4.56-.93 8-4.96 8-9.75z" />
-                                    </svg>
-                                  </span>
-                                  <div className="toggle-info">
-                                    <span className="toggle-label-title">Cross-Post to Facebook</span>
-                                    <span className="toggle-label-desc">Automatically post to linked Facebook pages</span>
-                                  </div>
-                                </div>
-                                <label className="switch">
-                                  <input
-                                    type="checkbox"
-                                    checked={crossPostFacebook}
-                                    onChange={(e) => setCrossPostFacebook(e.target.checked)}
-                                  />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-
-                              {/* Cross Post Twitter / X */}
-                              <div className="toggle-switch-row">
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                  <span className="platform-logo-icon">
-                                    <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
-                                      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                                    </svg>
-                                  </span>
-                                  <div className="toggle-info">
-                                    <span className="toggle-label-title">Cross-Post to Twitter / X</span>
-                                    <span className="toggle-label-desc">Push link and caption updates to your X audience</span>
-                                  </div>
-                                </div>
-                                <label className="switch">
-                                  <input
-                                    type="checkbox"
-                                    checked={crossPostTwitter}
-                                    onChange={(e) => setCrossPostTwitter(e.target.checked)}
-                                  />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-
-                              {/* Cross Post TikTok */}
-                              <div className="toggle-switch-row">
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                  <span className="platform-logo-icon">
-                                    <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24">
-                                      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.29 0 .57.04.84.11V9.42a7.21 7.21 0 0 0-1-.07 6.33 6.33 0 0 0-.25 12.65 6.18 6.18 0 0 0 5.25-4.26V9.11A7.26 7.26 0 0 0 21 11.72v-3.45a4.88 4.88 0 0 1-1.41-1.58z" />
-                                    </svg>
-                                  </span>
-                                  <div className="toggle-info">
-                                    <span className="toggle-label-title">Cross-Post to TikTok</span>
-                                    <span className="toggle-label-desc">Share visual content onto your TikTok profile</span>
-                                  </div>
-                                </div>
-                                <label className="switch">
-                                  <input
-                                    type="checkbox"
-                                    checked={crossPostTiktok}
-                                    onChange={(e) => setCrossPostTiktok(e.target.checked)}
-                                  />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-
-                              {/* Push Notifications */}
-                              <div className="toggle-switch-row">
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                  <span className="platform-logo-icon">
-                                    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-                                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                                    </svg>
-                                  </span>
-                                  <div className="toggle-info">
-                                    <span className="toggle-label-title">Push Notifications</span>
-                                    <span className="toggle-label-desc">Alert close friends and top subscribers immediately</span>
-                                  </div>
-                                </div>
-                                <label className="switch">
-                                  <input
-                                    type="checkbox"
-                                    checked={sendNotification}
-                                    onChange={(e) => setSendNotification(e.target.checked)}
-                                  />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-                            </div>
+                            <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+                              {user?.isPrivate
+                                ? 'Your account is private, so only the followers you’ve approved will see this.'
+                                : 'Your account is public, so anyone on Travora can see this. People can like and comment on it.'}{' '}
+                              You can change who sees your posts in <a href="/settings/privacy" style={{ color: 'var(--primary)', fontWeight: 600 }}>account privacy</a>.
+                            </p>
                           </div>
 
                           {/* Navigation row */}
@@ -6587,15 +5717,9 @@ export default function Home() {
                               <span style={{ color: 'var(--text-muted)' }}>Location:</span>
                               <span style={{ fontWeight: 600 }}>{newPostLocation || 'None'}</span>
                             </div>
-                            {scheduleDate && (
-                              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                                <span style={{ color: 'var(--text-muted)' }}>Scheduled Date:</span>
-                                <span style={{ fontWeight: 600 }}>{scheduleDate} at {scheduleTime}</span>
-                              </div>
-                            )}
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                              <span style={{ color: 'var(--text-muted)' }}>Visibility:</span>
-                              <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{visibility}</span>
+                              <span style={{ color: 'var(--text-muted)' }}>Who sees it:</span>
+                              <span style={{ fontWeight: 600 }}>{user?.isPrivate ? 'Approved followers' : 'Public'}</span>
                             </div>
                           </div>
 
@@ -6612,25 +5736,6 @@ export default function Home() {
                               {publishStatus === 'loading' && <span className="spinner-loader"></span>}
                               {publishStatus === 'success' && <span className="success-checkmark">✓ Success</span>}
                             </button>
-
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                              <button
-                                type="button"
-                                className="creator-action-btn btn-schedule"
-                                onClick={() => { showToast(`Post scheduled for ${scheduleDate || 'today'} at ${scheduleTime || 'noon'} 📅`); setActiveTab('home'); setCurrentStep(1); }}
-                                style={{ width: '100%' }}
-                              >
-                                Schedule Post
-                              </button>
-                              <button
-                                type="button"
-                                className="creator-action-btn btn-draft"
-                                onClick={() => { showToast('Draft saved successfully! 📁'); setActiveTab('home'); setCurrentStep(1); }}
-                                style={{ width: '100%' }}
-                              >
-                                Save Draft
-                              </button>
-                            </div>
                           </div>
 
                           <div className="step-navigation-buttons" style={{ display: 'flex', gap: '12px', marginTop: '24px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '16px' }}>
@@ -8031,7 +7136,7 @@ export default function Home() {
               className="ai-chatbot-floating-bubble"
               style={{
                 zIndex: 101,
-                bottom: isMiniInboxOpen ? '500px' : '80px',
+                bottom: '80px',
                 transition: 'bottom 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)'
               }}
               onClick={() => setAiChatOpen(!aiChatOpen)}
@@ -8046,7 +7151,7 @@ export default function Home() {
               className="ai-chatbot-panel"
               style={{
                 zIndex: 102,
-                bottom: isMiniInboxOpen ? '570px' : '150px',
+                bottom: '150px',
                 transition: 'bottom 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)'
               }}
             >
@@ -8086,7 +7191,6 @@ export default function Home() {
           {/* --- FLOATING MESSAGES TRAY --- (not on the Messages screen, where it covered the Send button) */}
           {user && activeTab !== 'messages' && (
             <div className="floating-messages-tray-container">
-              {!isMiniInboxOpen ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                   {/* Floating Notification Bell Button */}
                   <div
@@ -8145,158 +7249,6 @@ export default function Home() {
                     </div>
                   </div>
                 </div>
-              ) : (
-                <div className={`floating-messages-drawer ${isExpandingFullscreen ? 'expanding-fullscreen' : ''}`}>
-                  {/* Header */}
-                  <div className="floating-messages-drawer-header">
-                    <div className="drawer-header-left">
-                      {miniSlideActive && (
-                        <button
-                          className="drawer-header-back-btn"
-                          onClick={() => {
-                            setMiniSlideActive(false);
-                            setTimeout(() => {
-                              setMiniActiveChatBuddy(null);
-                            }, 350);
-                          }}
-                          aria-label="Back to chats"
-                        >
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="15 18 9 12 15 6" />
-                          </svg>
-                        </button>
-                      )}
-                      <span className="drawer-chat-username" style={{ fontSize: '15px', fontWeight: 800 }}>
-                        {miniSlideActive && miniActiveChatBuddy ? `@${miniActiveChatBuddy}` : 'Messages'}
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      {!miniSlideActive && (
-                        <button
-                          className="drawer-header-btn"
-                          onClick={() => {
-                            setIsExpandingFullscreen(true);
-                            setTimeout(() => {
-                              setActiveTab('messages');
-                              setIsMiniInboxOpen(false);
-                              setIsExpandingFullscreen(false);
-                            }, 450);
-                          }}
-                          title="Open full page"
-                          aria-label="Expand to full screen"
-                          style={{ color: 'var(--text-primary)' }}
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="15 3 21 3 21 9" />
-                            <polyline points="9 21 3 21 3 15" />
-                            <line x1="21" y1="3" x2="14" y2="10" />
-                            <line x1="3" y1="21" x2="10" y2="14" />
-                          </svg>
-                        </button>
-                      )}
-                      <button
-                        className="drawer-header-btn"
-                        onClick={() => {
-                          setIsMiniInboxOpen(false);
-                          setMiniSlideActive(false);
-                          setMiniActiveChatBuddy(null);
-                        }}
-                        title="Minimize messages"
-                        aria-label="Minimize messages"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="18" y1="6" x2="6" y2="18"></line>
-                          <line x1="6" y1="6" x2="18" y2="18"></line>
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Main Body with Sliding Track */}
-                  <div className="drawer-sliding-track-wrapper">
-                    <div
-                      className="drawer-sliding-track"
-                      style={{
-                        transform: miniSlideActive ? 'translateX(-50%)' : 'translateX(0%)'
-                      }}
-                    >
-                      {/* PANEL 1: Chat List */}
-                      <div className="drawer-sliding-panel panel-list">
-                        {/* Search inside tray */}
-                        <div className="drawer-search-wrapper">
-                          <input
-                            type="text"
-                            placeholder="Search chats..."
-                            className="drawer-search-input"
-                            value={miniSearchQuery}
-                            onChange={(e) => setMiniSearchQuery(e.target.value)}
-                          />
-                        </div>
-                        {/* Chat Buddies List */}
-                        <div className="drawer-chats-list">
-                          {Object.keys(conversations)
-                            .filter(buddy => buddy.toLowerCase().includes(miniSearchQuery.toLowerCase()))
-                            .map((buddy) => {
-                              const chatMsgs = conversations[buddy] || [];
-                              const lastMsg = chatMsgs[chatMsgs.length - 1];
-                              const lastMsgText = lastMsg ? (lastMsg.sender === 'me' ? `You: ${lastMsg.text}` : lastMsg.text) : 'No messages yet';
-                              return (
-                                <div
-                                  key={buddy}
-                                  className="drawer-chat-item"
-                                  onClick={() => {
-                                    setMiniActiveChatBuddy(buddy);
-                                    setMiniSlideActive(true);
-                                  }}
-                                >
-                                  {renderAvatar(buddy, 36)}
-                                  <div className="drawer-chat-info">
-                                    <span className="drawer-chat-username" style={{ fontWeight: 600, fontSize: '13px' }}>{buddy}</span>
-                                    <span className="drawer-chat-lastmsg">{lastMsgText}</span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                        </div>
-                      </div>
-
-                      {/* PANEL 2: Active Chat Conversation */}
-                      <div className="drawer-sliding-panel panel-chat">
-                        {miniActiveChatBuddy ? (
-                          <>
-                            {/* Message Bubble List */}
-                            <div className="drawer-chat-messages" ref={(el) => { if (el) el.scrollTop = el.scrollHeight; }}>
-                              {(conversations[miniActiveChatBuddy] || []).map((msg, mIdx) => (
-                                <div key={mIdx} className={`drawer-msg-bubble ${msg.sender === 'me' ? 'me' : 'them'}`}>
-                                  {msg.text}
-                                </div>
-                              ))}
-                            </div>
-                            {/* Input Area */}
-                            <form className="drawer-chat-input-area" onSubmit={handleSendMiniMessage}>
-                              <input
-                                type="text"
-                                placeholder="Message..."
-                                className="drawer-chat-input-field"
-                                value={miniChatInput}
-                                onChange={(e) => setMiniChatInput(e.target.value)}
-                              />
-                              <button type="submit" className="drawer-chat-send-btn" disabled={!miniChatInput.trim()}>
-                                Send
-                              </button>
-                            </form>
-                          </>
-                        ) : (
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)', fontSize: '13px' }}>
-                            Select a conversation
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
