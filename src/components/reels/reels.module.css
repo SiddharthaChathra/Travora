@@ -1,0 +1,18 @@
+/* Reels: one full-height video per screen, snapping as you scroll. */
+.scroller { height: 100%; max-height: calc(100dvh - 40px); overflow-y: auto; scroll-snap-type: y mandatory; display: grid; justify-items: center; gap: 16px; padding: 16px 0; }
+@media (max-width: 767px) { .scroller { max-height: calc(100dvh - 110px); padding: 0; gap: 0; } }
+.card { position: relative; width: min(420px, 100%); height: min(760px, calc(100dvh - 72px)); scroll-snap-align: center; border-radius: 20px; overflow: hidden; background: #000; }
+@media (max-width: 767px) { .card { height: calc(100dvh - 110px); border-radius: 0; } }
+.video { width: 100%; height: 100%; object-fit: cover; background: #000; display: block; cursor: pointer; }
+.overlay { position: absolute; left: 0; right: 64px; bottom: 0; padding: 20px 16px; display: grid; gap: 6px; color: #ffffff; background: linear-gradient(transparent, rgba(0, 0, 0, 0.65)); }
+.user { color: #ffffff; font-weight: 800; font-size: 15px; text-decoration: none; justify-self: start; min-height: 32px; display: inline-flex; align-items: center; }
+.user:hover { text-decoration: underline; }
+.caption { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.meta { font-size: 12px; opacity: 0.85; }
+.actions { position: absolute; right: 8px; bottom: 24px; display: grid; gap: 14px; justify-items: center; }
+.action { display: grid; justify-items: center; gap: 2px; min-width: 48px; min-height: 48px; border: 0; background: none; color: #ffffff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.liked { color: #ff6b81; }
+.mute { position: absolute; top: 12px; right: 12px; font: inherit; font-size: 12px; font-weight: 700; padding: 6px 10px; min-height: 32px; border-radius: 999px; border: 0; background: rgba(0, 0, 0, 0.5); color: #ffffff; cursor: pointer; }
+.action:focus-visible, .mute:focus-visible, .user:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+.status { padding: 32px 16px; text-align: center; color: var(--text-secondary); }
+.emptyWrap { max-width: 560px; margin: 0 auto; padding: 24px 16px; }
