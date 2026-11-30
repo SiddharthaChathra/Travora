@@ -10,6 +10,7 @@ import { uploadMedia } from '@/lib/upload-client';
 import { createAudioContext } from '@/lib/browser';
 import SavedTrips from '@/components/trip/SavedTrips';
 import LiveComingSoon from '@/components/live/LiveComingSoon';
+import HomeSidePanel from '@/components/home/HomeSidePanel';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import MapLoader from '@/components/shared/MapLoader';
@@ -1397,78 +1398,7 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, [liveCategory, activeTab]);
 
-  // Dedicated Vlogs Feed state
-  const [vlogs, setVlogs] = useState([
-    {
-      id: 'vlog-1',
-      username: 'nomad_alex',
-      avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80',
-      location: 'Leh-Ladakh',
-      title: 'Solo biking across the highest motorable road in Khardung La! 🏍️ Peak adventure vibes.',
-      views: '42.8K views',
-      likes: 1254,
-      thumbnail: '/vlog-1.png',
-      duration: '4:15',
-      liked: false
-    },
-    {
-      id: 'vlog-2',
-      username: 'wanderlust_jenny',
-      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
-      location: 'Seminyak, Bali',
-      title: 'Top 5 secret beach cafes you must visit in Bali this year! 🍹🌴 Saved the best for last.',
-      views: '89.2K views',
-      likes: 3821,
-      thumbnail: '/vlog-2.png',
-      duration: '8:40',
-      liked: false
-    },
-    {
-      id: 'vlog-3',
-      username: 'nomad_vlogs',
-      avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=100&auto=format&fit=crop&q=80',
-      location: 'Cappadocia, Turkey',
-      title: 'Waking up at 5 AM to witness hundreds of hot air balloons fill the sky! Absolutely magical ✨',
-      views: '112.5K views',
-      likes: 5410,
-      thumbnail: '/vlog-3.png',
-      duration: '6:20',
-      liked: false
-    },
-    {
-      id: 'vlog-4',
-      username: 'backpack_guide',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
-      location: 'Kyoto, Japan',
-      title: 'Exploring the quiet bamboo forests of Arashiyama in the early morning. Sound on 🔊',
-      views: '61.4K views',
-      likes: 2901,
-      thumbnail: '/vlog-4.png',
-      duration: '5:02',
-      liked: false
-    }
-  ]);
 
-  const toggleLikeVlog = (id: string) => {
-    setVlogs((prev) => {
-      let newLikes = 0;
-      const nextVlogs = prev.map((v) => {
-        if (v.id === id) {
-          newLikes = v.liked ? v.likes - 1 : v.likes + 1;
-          return {
-            ...v,
-            liked: !v.liked,
-            likes: newLikes
-          };
-        }
-        return v;
-      });
-      if (newLikes > 0 || newLikes === 0) { // update likeCounts if we found it
-        setLikeCounts((prevCounts) => ({ ...prevCounts, [id]: newLikes }));
-      }
-      return nextVlogs;
-    });
-  };
 
   interface Post {
     id: string;
@@ -1816,7 +1746,7 @@ export default function Home() {
   // Advanced Interactive states for Reels
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showRefreshToast, setShowRefreshToast] = useState(false);
-  const [followedUsers, setFollowedUsers] = useState<Set<string>>(new Set(['nomad_vlogs']));
+  const [followedUsers, setFollowedUsers] = useState<Set<string>>(new Set());
   const [likedReels, setLikedReels] = useState<Set<string>>(new Set());
   const [savedReels, setSavedReels] = useState<Set<string>>(new Set());
   const [refreshPoolIndex, setRefreshPoolIndex] = useState(0);
@@ -1854,6 +1784,10 @@ export default function Home() {
       imageGradient: 'linear-gradient(to bottom, #022c22, #064e3b, #0f766e)'
     }
   ];
+
+  // Your own vlogs on the old profile tab: none until that tab moves to real data (it used to
+  // show other people's invented vlogs as if they were yours). Your real posts are at /u/<you>.
+  const profileVlogs: { id: string; username: string; thumbnail: string; title: string; views: string; likes: number }[] = [];
 
   // Toggle user follow status
   const toggleFollowUser = async (username: string) => {
@@ -2072,8 +2006,6 @@ export default function Home() {
   const [isLoadingFeed, setIsLoadingFeed] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [visiblePostsCount, setVisiblePostsCount] = useState(2);
-  const [viewCounts, setViewCounts] = useState<Record<string, number>>({});
-  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
 
   function showToast(message: string) {
     const id = `toast-${++toastSeq}`;
@@ -2116,44 +2048,6 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Live feed count-up effect
-  useEffect(() => {
-    if (activeTab === 'home') {
-      vlogs.forEach((v) => {
-        const targetViews = parseFloat(v.views.replace('K views', '')) * 1000 || 42800;
-        const targetLikes = v.likes || 1254;
-
-        const viewsStart = Math.floor(targetViews * 0.75);
-        const likesStart = Math.floor(targetLikes * 0.75);
-
-        setViewCounts(prev => ({ ...prev, [v.id]: viewsStart }));
-        setLikeCounts(prev => ({ ...prev, [v.id]: likesStart }));
-
-        const vStep = Math.ceil((targetViews - viewsStart) / 10);
-        const lStep = Math.ceil((targetLikes - likesStart) / 10);
-
-        let count = 0;
-        const interval = setInterval(() => {
-          count++;
-          setViewCounts(prev => {
-            const cur = prev[v.id] || viewsStart;
-            if (cur >= targetViews || count >= 10) {
-              clearInterval(interval);
-              return { ...prev, [v.id]: targetViews };
-            }
-            return { ...prev, [v.id]: cur + vStep };
-          });
-          setLikeCounts(prev => {
-            const cur = prev[v.id] || likesStart;
-            if (cur >= targetLikes || count >= 10) {
-              return { ...prev, [v.id]: targetLikes };
-            }
-            return { ...prev, [v.id]: cur + lStep };
-          });
-        }, 60);
-      });
-    }
-  }, [activeTab]);
 
 
   // --- DESTINATION DISCOVERY REDESIGN HELPERS & EFFECTS ---
@@ -5074,125 +4968,13 @@ export default function Home() {
                       );
                     })()}
 
-                    {/* Suggestions Header */}
-                    <div className="instagram-suggested-header">
-                      <span>Suggested for you</span>
-                      <button style={{ background: 'none', border: 'none', color: 'var(--text-primary)', fontWeight: 700, cursor: 'pointer' }} onClick={() => { setShowSuggestedModal(true); playUISound('open'); }}>See all</button>
-                    </div>
-
-                    {/* Suggested list */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {[
-                        { username: 'wanderlust_jenny', relation: 'Suggested for you', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80', active: true },
-                        { username: 'backpacker_sam', relation: 'Followed by nomad_vlogs + 2 others', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80', active: false },
-                        { username: 'stay_luxury_bali', relation: 'Suggested Stay partner', avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80', active: true }
-                      ].map((sUser) => {
-                        const isFld = followedUsers.has(sUser.username);
-                        return (
-                          <div key={sUser.username} className="instagram-suggested-user-row">
-                            <div style={{ position: 'relative', width: '32px', height: '32px' }}>
-                              <img src={sUser.avatar} alt="avatar" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-                              <span className={`suggested-presence-indicator ${sUser.active ? 'online' : 'offline'}`}></span>
-                            </div>
-                            <div className="instagram-suggested-user-info">
-                              <span className="instagram-suggested-username">{sUser.username}</span>
-                              <span className="instagram-suggested-relationship">{sUser.relation}</span>
-                            </div>
-                            <FollowButton
-                              isFollowing={isFld}
-                              onToggle={() => {
-                                setFollowedUsers(prev => {
-                                  const next = new Set(prev);
-                                  if (next.has(sUser.username)) {
-                                    next.delete(sUser.username);
-                                    showToast(`Unfollowed @${sUser.username}`);
-                                  } else {
-                                    next.add(sUser.username);
-                                    showToast(`Started following @${sUser.username}`);
-                                  }
-                                  return next;
-                                });
-                              }}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Vlogs Scrollable Feed Section */}
-                    <div className="vlogs-section-header">
-                      <span className="vlogs-section-title">Explore Travel Vlogs</span>
-                      <span className="vlogs-section-badge-pulsing">VLOGS</span>
-                    </div>
-
-                    <div className="vlogs-scroll-container">
-                      {vlogs.map((vlog) => (
-                        <div
-                          key={vlog.id}
-                          className="vlog-feed-card spring-active"
-                          onMouseEnter={() => setHoveredVlogId(vlog.id)}
-                          onMouseLeave={() => setHoveredVlogId(null)}
-                        >
-                          {/* Vlog Header */}
-                          <div className="vlog-card-header">
-                            <div className="vlog-user-info">
-                              <span className="vlog-avatar">
-                                <img src={vlog.avatar} alt={vlog.username} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-                              </span>
-                              <div className="vlog-user-details">
-                                <span className="vlog-username">{vlog.username}</span>
-                                <span className="vlog-location" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" /><circle cx="12" cy="10" r="3" /></svg>
-                                  {vlog.location}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Vlog Thumbnail Media */}
-                          <div className="vlog-media-container" onClick={() => router.push(`/vlog/${vlog.id}`)}>
-                            <img src={vlog.thumbnail} alt={vlog.title} className="vlog-img" />
-                            <div className="vlog-play-overlay">
-                              <div className="vlog-play-button">
-                                <svg width="14" height="14" fill="white" viewBox="0 0 24 24">
-                                  <path d="M8 5v14l11-7z" />
-                                </svg>
-                              </div>
-                            </div>
-                            <span className="vlog-duration-badge">{vlog.duration}</span>
-                            {hoveredVlogId === vlog.id && (
-                              <div className="vlog-playback-progress-bar-container">
-                                <div className="vlog-playback-progress-bar-fill"></div>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Vlog Details */}
-                          <div className="vlog-caption-section">
-                            <p className="vlog-title-text">{vlog.title}</p>
-                            <div className="vlog-metrics-row">
-                              <span className="vlog-views">
-                                {viewCounts[vlog.id] !== undefined ? `${(viewCounts[vlog.id] / 1000).toFixed(1)}K views` : vlog.views}
-                              </span>
-                              <button
-                                className={`vlog-like-btn spring-active ${vlog.liked ? 'liked' : ''}`}
-                                onClick={() => {
-                                  toggleLikeVlog(vlog.id);
-                                  if (!vlog.liked) {
-                                    showToast(`Liked @${vlog.username}'s vlog`);
-                                  }
-                                }}
-                              >
-                                <svg width="12" height="12" fill={vlog.liked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" style={{ marginRight: '4px' }}>
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                                </svg>
-                                {likeCounts[vlog.id] !== undefined ? likeCounts[vlog.id] : vlog.likes}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    {/* Suggested accounts and latest vlogs (real data only) */}
+                    <HomeSidePanel
+                      people={suggestedPeople.map((sp) => ({ username: sp.username, name: sp.name, avatar: sp.avatar, bio: sp.bio }))}
+                      following={followedUsers}
+                      onToggleFollow={toggleFollowUser}
+                      onSeeAll={() => { setShowSuggestedModal(true); playUISound('open'); }}
+                    />
 
                   </div>
 
@@ -7828,7 +7610,7 @@ export default function Home() {
 
                               {milestonesView === 'grid' ? (
                                 <div className="profile-media-grid">
-                                  {vlogs.slice(0, 3).map((vlog) => (
+                                  {profileVlogs.map((vlog) => (
                                     <div
                                       key={vlog.id}
                                       className="profile-media-grid-item"
@@ -7854,7 +7636,7 @@ export default function Home() {
                                 </div>
                               ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                  {vlogs.slice(0, 3).map((vlog) => (
+                                  {profileVlogs.map((vlog) => (
                                     <div
                                       key={vlog.id}
                                       onClick={() => {

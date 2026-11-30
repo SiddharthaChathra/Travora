@@ -46,10 +46,10 @@ export async function makeAdmin(username: string) {
 }
 
 /** Inserts a post directly (skips the upload pipeline, which other tests cover). */
-export async function insertPost(username: string, caption: string) {
+export async function insertPost(username: string, caption: string, kind: 'post' | 'reel' | 'vlog' = 'post') {
   const author = await userId(username);
   await withRetry('insert post', () =>
-    testDb().from('posts').insert({ author_id: author, caption, media: [{ url: '/brand/icon-512.png', type: 'image' }] }),
+    testDb().from('posts').insert({ author_id: author, caption, kind, media: [{ url: '/brand/icon-512.png', type: 'image' }] }),
   );
 }
 

@@ -21,7 +21,7 @@ and an AI trip planner turns *"I want to go to Coorg"* into a day-by-day plan yo
 ![OpenStreetMap](https://img.shields.io/badge/Maps-OpenStreetMap-7EBC6F?style=for-the-badge&logo=openstreetmap&logoColor=white)
 
 ![Unit tests](https://img.shields.io/badge/unit%20tests-131%20passing-1f7a4d?style=flat-square)
-![Browser tests](https://img.shields.io/badge/browser%20tests-44%20passing%20·%20phone%20%2B%20desktop-1f7a4d?style=flat-square)
+![Browser tests](https://img.shields.io/badge/browser%20tests-45%20passing%20·%20phone%20%2B%20desktop-1f7a4d?style=flat-square)
 ![API checks](https://img.shields.io/badge/live%20API%20checks-220%2B%20passing-1f7a4d?style=flat-square)
 ![Status](https://img.shields.io/badge/status-MVP%20in%20active%20development-FF7A59?style=flat-square)
 
