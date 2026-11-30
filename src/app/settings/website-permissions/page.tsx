@@ -73,7 +73,7 @@ export default function WebsitePermissionsPage() {
         
         {/* Info panel */}
         <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.6', background: 'rgba(255,255,255,0.02)', padding: '14px', borderRadius: '10px', border: '1px solid var(--card-border)' }}>
-          These are websites and applications you've connected to your Travora profile to sync travel itineraries, maps, and media recordings. You can revoke permissions at any time.
+          These are websites and applications you&apos;ve connected to your Travora profile to sync travel itineraries, maps, and media recordings. You can revoke permissions at any time.
         </p>
 
         {/* Connected Apps list */}

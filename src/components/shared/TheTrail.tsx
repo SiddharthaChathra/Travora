@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
+import { createAudioContext } from '@/lib/browser';
 
 // Types
 export interface TrailStop {
@@ -100,7 +101,6 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
   const [hoveredStopId, setHoveredStopId] = useState<string | null>(null);
   const [convertingStopId, setConvertingStopId] = useState<string | null>(null);
   const [showCollageStop, setShowCollageStop] = useState<TrailStop | null>(null);
-  const [trailBookingSuccess, setTrailBookingSuccess] = useState<string | null>(null);
 
   // Form variables
   const [formName, setFormName] = useState('');
@@ -123,10 +123,10 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
   // Category Accent Colors
   const getCategoryColor = (cat: string) => {
     switch (cat) {
-      case 'Tropical': return '#ec4899'; 
+      case 'Tropical': return '#1d6fd1'; 
       case 'Winter': return '#3b82f6'; 
       case 'Beaches': return '#14b8a6'; 
-      case 'Mountains': return '#8b5cf6'; 
+      case 'Mountains': return '#ff7a59'; 
       case 'Historical': return '#f59e0b'; 
       default: return '#10b981';
     }
@@ -251,7 +251,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
     if (!ctx) return;
 
     let animationId: number;
-    let particles: Array<{ x: number; y: number; size: number; speed: number; opacity: number }> = [];
+    const particles: Array<{ x: number; y: number; size: number; speed: number; opacity: number }> = [];
 
     const resize = () => {
       canvas.width = canvas.parentElement?.clientWidth || 800;
@@ -310,7 +310,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 
-    let particles: Array<{
+    const particles: Array<{
       x: number;
       y: number;
       vx: number;
@@ -321,7 +321,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
       rotSpeed: number;
     }> = [];
 
-    const colors = [accentColor, '#ffffff', '#8b5cf6', '#ec4899', '#f59e0b', '#3b82f6'];
+    const colors = [accentColor, '#ffffff', '#ff7a59', '#1d6fd1', '#f59e0b', '#3b82f6'];
 
     for (let i = 0; i < 90; i++) {
       particles.push({
@@ -372,7 +372,8 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
     setActiveStop(null);
 
     try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const audioCtx = createAudioContext();
+      if (!audioCtx) return;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.connect(gain);
@@ -572,7 +573,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
           width: '500px',
           height: '500px',
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(236,72,153,0.06) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, rgba(29, 111, 209,0.06) 0%, transparent 70%)',
           filter: 'blur(80px)',
           pointerEvents: 'none',
           zIndex: 1
@@ -586,7 +587,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
           width: '600px',
           height: '600px',
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(139,92,246,0.05) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, rgba(255, 122, 89,0.05) 0%, transparent 70%)',
           filter: 'blur(90px)',
           pointerEvents: 'none',
           zIndex: 1
@@ -644,9 +645,9 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
               display: 'flex',
               alignItems: 'center',
               gap: '8px',
-              background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+              background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
               border: 'none',
-              boxShadow: '0 4px 15px rgba(236,72,153,0.3)',
+              boxShadow: '0 4px 15px rgba(29, 111, 209,0.3)',
               cursor: 'pointer'
             }}
           >
@@ -777,13 +778,13 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
             
             <defs>
               <linearGradient id="gradient-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#ec4899" />
-                <stop offset="100%" stopColor="#8b5cf6" />
+                <stop offset="0%" stopColor="#1d6fd1" />
+                <stop offset="100%" stopColor="#ff7a59" />
               </linearGradient>
               <linearGradient id="trail-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#ec4899" />
+                <stop offset="0%" stopColor="#1d6fd1" />
                 <stop offset="35%" stopColor="#14b8a6" />
-                <stop offset="50%" stopColor="#8b5cf6" />
+                <stop offset="50%" stopColor="#ff7a59" />
                 {/* Desaturated Planned/Future path line */}
                 <stop offset="55%" stopColor="rgba(100, 116, 139, 0.4)" />
                 <stop offset="100%" stopColor="rgba(148, 163, 184, 0.08)" />
@@ -838,8 +839,8 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
               width: '36px',
               height: '36px',
               borderRadius: '50%',
-              background: 'rgba(236,72,153,0.18)',
-              border: '1.5px solid rgba(236,72,153,0.5)',
+              background: 'rgba(29, 111, 209,0.18)',
+              border: '1.5px solid rgba(29, 111, 209,0.5)',
               animation: 'ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite',
               zIndex: -1
             }}
@@ -862,7 +863,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
               height: '10px',
               borderRadius: '50%',
               background: 'var(--brand-gradient)',
-              boxShadow: '0 0 12px rgba(236,72,153,1)'
+              boxShadow: '0 0 12px rgba(29, 111, 209,1)'
             }}
           />
         </div>
@@ -971,7 +972,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                         width: '24px',
                         height: '24px',
                         borderRadius: '50%',
-                        background: 'linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%)',
+                        background: 'linear-gradient(135deg, #ff7a59 0%, #1d6fd1 100%)',
                         border: '2px solid #080a0f',
                         color: 'white',
                         display: 'flex',
@@ -1031,7 +1032,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                         borderRadius: '50%',
                         border: '3px solid var(--primary)',
                         animation: 'spin 1s infinite linear',
-                        background: 'rgba(236,72,153,0.18)'
+                        background: 'rgba(29, 111, 209,0.18)'
                       }}
                     />
                   )}
@@ -1145,80 +1146,12 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                   </>
                 ) : (
                   <>
-                    {trailBookingSuccess === activeStop.id ? (
-                      <div style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.2)', padding: '16px', borderRadius: '12px', textAlign: 'center', color: '#34d399', fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <span style={{ fontSize: '24px' }}>🎉</span>
-                        <strong>Stay Booked &amp; Confirmed!</strong>
-                        <span>Your reservation at <strong>{activeStop.name.includes('Kyoto') ? 'Zen Garden Sanctuary Boutique Hotel' : activeStop.name.includes('Zermatt') ? 'Matterhorn Peak Grand Chalet & Spa' : activeStop.name.includes('Santorini') ? 'Caldera Cliffside Luxury Cave Suite' : activeStop.name.includes('Petra') ? 'Treasury View Heritage Hotel' : 'Venture Partner Luxury Eco Lodge'}</strong> is locked in using referral code.</span>
-                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Commission split has been sent to the referring creator. Check your vouchers page.</span>
-                      </div>
-                    ) : (
-                      <>
-                        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6', margin: 0 }}>
-                          {activeStop.name} represents untapped exploration territory! Plan your stays, hotels, and custom travel guide.
-                        </p>
-
-                        {activeStop.inspiration && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(255,255,255,0.02)', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--card-border)' }}>
-                            <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Inspiration:</span>
-                            <span style={{ fontSize: '11px', color: 'var(--primary)', fontWeight: 600 }}>{activeStop.inspiration}</span>
-                          </div>
-                        )}
-
-                        {/* Partner Deal Booking Section */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', background: 'rgba(255,255,255,0.02)', padding: '14px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)', marginTop: '8px' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                            <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
-                              <span style={{ fontSize: '9px', textTransform: 'uppercase', color: '#10b981', fontWeight: 800, letterSpacing: '0.5px', display: 'block', marginBottom: '2px' }}>⚡ PARTNER DEAL</span>
-                              <strong style={{ fontSize: '12px', color: 'white', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {activeStop.name.includes('Kyoto') ? 'Zen Garden Sanctuary Boutique Hotel' : activeStop.name.includes('Zermatt') ? 'Matterhorn Peak Grand Chalet & Spa' : activeStop.name.includes('Santorini') ? 'Caldera Cliffside Luxury Cave Suite' : activeStop.name.includes('Petra') ? 'Treasury View Heritage Hotel' : 'Venture Partner Luxury Eco Lodge'}
-                              </strong>
-                            </div>
-                            <span style={{ fontSize: '13px', fontWeight: 800, color: '#10b981', marginLeft: '12px' }}>
-                              ${activeStop.name.includes('Kyoto') ? 150 : activeStop.name.includes('Zermatt') ? 280 : activeStop.name.includes('Santorini') ? 340 : activeStop.name.includes('Petra') ? 190 : 120}/night
-                            </span>
-                          </div>
-                          
-                          <button
-                            onClick={() => {
-                              const price = activeStop.name.includes('Kyoto') ? 150 : activeStop.name.includes('Zermatt') ? 280 : activeStop.name.includes('Santorini') ? 340 : activeStop.name.includes('Petra') ? 190 : 120;
-                              const hotel = activeStop.name.includes('Kyoto') ? 'Zen Garden Sanctuary Boutique Hotel' : activeStop.name.includes('Zermatt') ? 'Matterhorn Peak Grand Chalet & Spa' : activeStop.name.includes('Santorini') ? 'Caldera Cliffside Luxury Cave Suite' : activeStop.name.includes('Petra') ? 'Treasury View Heritage Hotel' : 'Venture Partner Luxury Eco Lodge';
-                              const subtotal = price * 3;
-                              const currentBookings = JSON.parse(localStorage.getItem('traveholic_bookings') || '[]');
-                              currentBookings.push({
-                                id: 'book-trail-' + Date.now(),
-                                hotel: hotel,
-                                price: Number((subtotal * 1.1).toFixed(2)),
-                                referralCode: 'TRAIL_DISCOVER',
-                                commission: Number((subtotal * 0.05).toFixed(2)),
-                                date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-                                guests: 2
-                              });
-                              localStorage.setItem('traveholic_bookings', JSON.stringify(currentBookings));
-                              setTrailBookingSuccess(activeStop.id);
-                              triggerConfetti('#10b981');
-                            }}
-                            style={{
-                              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                              border: 'none',
-                              borderRadius: '8px',
-                              color: 'white',
-                              fontSize: '11px',
-                              fontWeight: 800,
-                              padding: '10px',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: '6px',
-                              boxShadow: '0 4px 10px rgba(16,185,129,0.2)'
-                            }}
-                          >
-                            ⚡ Book Partner Stay Directly (3 Nights)
-                          </button>
-                        </div>
-                      </>
-                    )}
+                    <a
+                      href="/businesses"
+                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', marginTop: '8px', padding: '10px', borderRadius: '10px', border: '1px solid var(--card-border)', color: 'var(--primary)', fontSize: '12px', fontWeight: 800, textDecoration: 'none' }}
+                    >
+                      Find verified stays and agencies on Travora →
+                    </a>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
                       
@@ -1235,9 +1168,9 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                           borderRadius: '12px', 
                           fontSize: '13px', 
                           fontWeight: 700,
-                          background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                          background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                           border: 'none',
-                          boxShadow: '0 4px 15px rgba(236,72,153,0.25)',
+                          boxShadow: '0 4px 15px rgba(29, 111, 209,0.25)',
                           cursor: 'pointer'
                         }}
                       >
@@ -1327,7 +1260,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                   <select 
                     className="form-input" 
                     value={formCategory} 
-                    onChange={e => setFormCategory(e.target.value as any)}
+                    onChange={e => setFormCategory(e.target.value as typeof formCategory)}
                     style={{ background: 'rgba(19, 24, 35, 0.9)', color: 'var(--text-primary)', border: '1px solid rgba(255,255,255,0.08)' }}
                   >
                     <option value="Tropical">Tropical</option>
@@ -1495,7 +1428,7 @@ export default function TheTrail({ onZoomToDestination, onOpenChatWithItinerary 
                   <select 
                     className="form-input" 
                     value={formCategory} 
-                    onChange={e => setFormCategory(e.target.value as any)}
+                    onChange={e => setFormCategory(e.target.value as typeof formCategory)}
                     style={{ background: 'rgba(19, 24, 35, 0.9)', color: 'var(--text-primary)', border: '1px solid rgba(255,255,255,0.08)' }}
                   >
                     <option value="Tropical">Tropical</option>

@@ -40,7 +40,7 @@ export default function ThreeTierButtonGroup({ buttons, style }: ThreeTierButton
             ...buttonStyle,
             background: 'var(--brand-gradient)',
             color: 'white',
-            boxShadow: '0 4px 12px rgba(236,72,153,0.25)'
+            boxShadow: '0 4px 12px rgba(29, 111, 209,0.25)'
           };
         } else if (isSecondary) {
           buttonStyle = {

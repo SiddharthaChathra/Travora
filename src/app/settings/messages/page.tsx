@@ -51,7 +51,7 @@ export default function MessagesRepliesPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', display: 'block' }}>Message requests</span>
-                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Allow message requests from travelers who don't follow you.</span>
+                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Allow message requests from travelers who don&apos;t follow you.</span>
               </div>
               <ToggleSwitch checked={allowRequests} onChange={setAllowRequests} />
             </div>
@@ -68,7 +68,7 @@ export default function MessagesRepliesPage() {
 
         {/* Activity status controls */}
         <div className="discover-premium-card" style={{ padding: '24px', borderRadius: '16px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <h3 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>Who can see you're online</h3>
+          <h3 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>Who can see you&apos;re online</h3>
           
           <div style={{ display: 'flex', flexDirection: 'column', gap: '18px', borderTop: '1px solid var(--card-border)', paddingTop: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

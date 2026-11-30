@@ -101,7 +101,7 @@ export default function HelpSupportPage() {
         {/* Feedback form */}
         <div className="discover-premium-card" style={{ padding: '24px', borderRadius: '16px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <div>
-            <h3 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>Tell us how we're doing</h3>
+            <h3 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>Tell us how we&apos;re doing</h3>
             <p style={{ color: 'var(--text-muted)', fontSize: '11px', marginTop: '4px' }}>How satisfied are you with the help and support resources on Travora?</p>
           </div>
 

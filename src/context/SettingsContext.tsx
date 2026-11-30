@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 import { MotionConfig } from 'framer-motion';
+import { createLocalStore } from '@/lib/local-store';
 
 interface SettingsContextType {
   reduceMotion: boolean;
@@ -10,31 +11,17 @@ interface SettingsContextType {
 
 const SettingsContext = createContext<SettingsContextType | undefined>(undefined);
 
+const reduceMotionStore = createLocalStore('travora_reduce_motion', false, (v): v is boolean => typeof v === 'boolean');
+
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
-  const [reduceMotion, setReduceMotionState] = useState(false);
+  const reduceMotion = reduceMotionStore.use();
 
   useEffect(() => {
-    const saved = localStorage.getItem('travora_reduce_motion') === 'true';
-    setReduceMotionState(saved);
-    if (saved) {
-      document.documentElement.classList.add('reduce-motion');
-    } else {
-      document.documentElement.classList.remove('reduce-motion');
-    }
-  }, []);
-
-  const setReduceMotion = (reduce: boolean) => {
-    setReduceMotionState(reduce);
-    localStorage.setItem('travora_reduce_motion', String(reduce));
-    if (reduce) {
-      document.documentElement.classList.add('reduce-motion');
-    } else {
-      document.documentElement.classList.remove('reduce-motion');
-    }
-  };
+    document.documentElement.classList.toggle('reduce-motion', reduceMotion);
+  }, [reduceMotion]);
 
   return (
-    <SettingsContext.Provider value={{ reduceMotion, setReduceMotion }}>
+    <SettingsContext.Provider value={{ reduceMotion, setReduceMotion: reduceMotionStore.set }}>
       <MotionConfig transition={reduceMotion ? { type: 'tween', duration: 0 } : undefined}>
         {children}
       </MotionConfig>

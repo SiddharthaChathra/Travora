@@ -1,165 +1,80 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
 import bcrypt from 'bcryptjs';
+import { db } from '@/lib/server/db';
+import { ApiError, clientIp, parseJson, route } from '@/lib/server/http';
+import { rateLimit } from '@/lib/server/rate-limit';
+import { BCRYPT_COST, audit, ensureDevice, loadClientUser, startSession } from '@/lib/server/auth';
+import { mayBePrivate } from '@/lib/server/privacy';
 import { signupSchema } from '@/lib/validations';
-import {
-  generateAccessToken,
-  generateRefreshToken,
-  createOrUpdateDeviceSession,
-  extractDeviceId,
-} from '@/lib/session';
 
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    
-    // Validate inputs using Zod
-    const validationResult = signupSchema.safeParse(body);
-    
-    if (!validationResult.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: validationResult.error.format() },
-        { status: 400 }
-      );
-    }
-    
-    const {
-      role,
-      username,
-      email,
-      password,
-      fullName,
-      phone,
-      travellerType,
-      businessProfile,
-    } = validationResult.data;
+export const POST = route(async (req) => {
+  await rateLimit('signup', clientIp(req));
+  const input = await parseJson(req, signupSchema);
 
-    const deviceId = extractDeviceId(body, request);
+  const travellerType = input.role === 'traveller' ? (input.travellerType ?? 'normal') : null;
+  const isPrivate = mayBePrivate(input.role, travellerType) ? (input.isPrivate ?? false) : false;
+  const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
 
-    // Check if user already exists
-    const { data: existingUser } = await supabase
-      .from('users')
-      .select('id')
-      .or(`username.eq.${username.trim().toLowerCase()},email.eq.${email.trim().toLowerCase()}`)
-      .single();
-
-    if (existingUser) {
-      return NextResponse.json(
-        { error: 'This email or username is already in use. Note: If you already have a Traveller account and are trying to create a Venture account (or vice versa), you must use a different, unique email.' },
-        { status: 400 }
-      );
-    }
-
-    // Hash password
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password, salt);
-
-    // Generate unique ID
-    const userId = crypto.randomUUID();
-
-    try {
-      if (role === 'traveller') {
-        const { error: insertError } = await supabase.from('users').insert({
-          id: userId,
-          username: username.trim().toLowerCase(),
-          email: email.trim().toLowerCase(),
-          password_hash: passwordHash,
-          full_name: fullName.trim(),
-          phone: phone ? phone.trim() : null,
-          role: 'traveller',
-          traveller_type: travellerType
-        });
-
-        if (insertError) throw insertError;
-      } else {
-        const { error: userInsertError } = await supabase.from('users').insert({
-          id: userId,
-          username: username.trim().toLowerCase(),
-          email: email.trim().toLowerCase(),
-          password_hash: passwordHash,
-          full_name: fullName.trim(),
-          role: 'business'
-        });
-        
-        if (userInsertError) throw userInsertError;
-
-        const profileId = crypto.randomUUID();
-        const { error: profileInsertError } = await supabase.from('business_profiles').insert({
-          id: profileId,
-          user_id: userId,
-          business_type: businessProfile!.businessType,
-          business_name: businessProfile!.businessName.trim(),
-          registration_number: businessProfile!.registrationNumber.trim(),
-          phone: businessProfile!.phone.trim(),
-          address: businessProfile!.address.trim(),
-          website_url: businessProfile!.websiteUrl ? businessProfile!.websiteUrl.trim() : null,
-          booking_model: businessProfile!.bookingModel
-        });
-
-        if (profileInsertError) {
-          await supabase.from('users').delete().eq('id', userId);
-          throw profileInsertError;
-        }
+  const business = input.role === 'business' && input.businessProfile
+    ? {
+        business_type: input.businessProfile.businessType,
+        business_name: input.businessProfile.businessName,
+        registration_number: input.businessProfile.registrationNumber,
+        gst_number: input.businessProfile.gstNumber ?? null,
+        phone: input.businessProfile.phone,
+        address: input.businessProfile.address,
+        latitude: input.businessProfile.latitude ?? null,
+        longitude: input.businessProfile.longitude ?? null,
+        website_url: input.businessProfile.websiteUrl ?? null,
+        booking_model: input.businessProfile.bookingModel,
       }
-    } catch (err: any) {
-      return NextResponse.json(
-        { error: err.message || 'Database error occurred during signup' },
-        { status: 500 }
-      );
+    : null;
+
+  const { data: userId, error } = await db().rpc('create_account', {
+    p_user: {
+      username: input.username,
+      email: input.email,
+      password_hash: passwordHash,
+      full_name: input.fullName,
+      phone: input.phone ?? null,
+      role: input.role,
+      traveller_type: travellerType,
+      is_private: isPrivate,
+    },
+    p_business: business,
+  });
+
+  if (error) {
+    if (error.code === '23505') {
+      const field = error.message.includes('email') ? 'email' : 'username';
+      throw new ApiError(409, 'ALREADY_EXISTS', field === 'email'
+        ? 'An account with this email already exists. Try logging in instead.'
+        : 'That username is taken. Please choose another.', { [field]: ['Already in use.'] });
     }
-
-    // Generate tokens
-    const accessToken = generateAccessToken({ id: userId, username, email, role });
-    const refreshToken = generateRefreshToken();
-
-    // Create device session if deviceId is provided
-    if (deviceId) {
-      const userAgent = request.headers.get('user-agent') || undefined;
-      const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || undefined;
-      
-      await createOrUpdateDeviceSession({
-        deviceId,
-        userId,
-        refreshToken,
-        userAgent,
-        ipAddress: ip,
-        setActive: true,
-      });
-    }
-
-    // Return success
-    const response = NextResponse.json({
-      success: true,
-      message: 'Account created successfully',
-      user: {
-        id: userId,
-        username,
-        email,
-        fullName,
-        role,
-        travellerType: role === 'traveller' ? travellerType : undefined
-      },
-      token: accessToken, // backward compat
-      accessToken,
-      refreshToken: deviceId ? refreshToken : undefined,
-    });
-
-    // Set cookie for backward compatibility
-    response.cookies.set({
-      name: 'travora_session',
-      value: accessToken,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 60 * 60 * 24 * 7,
-      path: '/'
-    });
-
-    return response;
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || 'Server error occurred' },
-      { status: 500 }
-    );
+    throw error;
   }
-}
+
+  // Optional demographics (travellers only; never shown individually).
+  if (input.role === 'traveller' && (input.birthYear || input.gender)) {
+    const { error: demoError } = await db().from('users').update({ birth_year: input.birthYear ?? null, gender: input.gender ?? null }).eq('id', userId as string);
+    if (demoError) console.error('[signup] could not save demographics:', demoError);
+  }
+
+  // Businesses submit registration details at signup; they wait for review.
+  if (input.role === 'business') {
+    const { error: statusError } = await db().from('business_profiles').update({ verification_status: 'pending', submitted_at: new Date().toISOString() }).eq('user_id', userId as string);
+    if (statusError) console.error('[signup] could not mark business pending:', statusError);
+  }
+
+  const user = await loadClientUser(userId as string);
+  if (!user) throw new Error('Account created but could not be loaded');
+
+  const res = NextResponse.json({ success: true, user }, { status: 201 });
+  const deviceId = ensureDevice(req, res);
+  await startSession(res, deviceId, { id: user.id, username: user.username, role: user.role }, {
+    userAgent: req.headers.get('user-agent'),
+    ipAddress: clientIp(req),
+  });
+  await audit('auth.signup', { userId: user.id, req, metadata: { role: user.role } });
+  return res;
+});

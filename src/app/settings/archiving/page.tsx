@@ -54,7 +54,7 @@ export default function ArchivingDownloadingPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--card-border)', paddingTop: '20px' }}>
             <div>
               <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', display: 'block' }}>Save story to archive</span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)', maxWidth: '500px', display: 'block' }}>Automatically save photos, videos, and map routes to your archive so you don't have to save them to your phone gallery. Only you can view your archive.</span>
+              <span style={{ fontSize: '11px', color: 'var(--text-muted)', maxWidth: '500px', display: 'block' }}>Automatically save photos, videos, and map routes to your archive so you don&apos;t have to save them to your phone gallery. Only you can view your archive.</span>
             </div>
             <ToggleSwitch checked={saveToArchive} onChange={setSaveToArchive} />
           </div>

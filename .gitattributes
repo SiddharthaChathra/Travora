@@ -1,0 +1,3 @@
+
+# Third-party files copied verbatim: never convert line endings.
+public/vendor/** -text

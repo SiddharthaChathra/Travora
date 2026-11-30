@@ -215,7 +215,7 @@ export default function CreatorSubscriptionsPage() {
             borderRadius: '50%',
             background: 'var(--brand-gradient)',
             padding: '2px',
-            boxShadow: '0 0 20px rgba(236,72,153,0.3)'
+            boxShadow: '0 0 20px rgba(29, 111, 209,0.3)'
           }}>
             <div style={{
               width: '100%',
@@ -236,7 +236,7 @@ export default function CreatorSubscriptionsPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <h3 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>No active subscriptions</h3>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', maxWidth: '340px', lineHeight: '1.6', margin: 0 }}>
-              You aren't subscribed to any premium traveler channels yet. Subscribe to vloggers to unlock custom itinerary maps, exclusive stories, and badges.
+              You aren&apos;t subscribed to any premium traveler channels yet. Subscribe to vloggers to unlock custom itinerary maps, exclusive stories, and badges.
             </p>
           </div>
 

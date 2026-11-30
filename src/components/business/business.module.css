@@ -1,0 +1,71 @@
+.ctaBar { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.ctaBar::-webkit-scrollbar { display: none; }
+.cta {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 12px;
+  font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap;
+  border: 1.5px solid var(--input-border); background: var(--input-bg); color: var(--text-primary);
+}
+.ctaPrimary { border-color: var(--primary); background: var(--primary); color: #ffffff; }
+.cta:focus-visible { outline: 3px solid var(--input-focus-glow); outline-offset: 2px; }
+
+.section { display: grid; gap: 12px; padding: 16px; border-radius: 18px; background: var(--card-bg); border: 1px solid var(--card-border); min-width: 0; }
+.sectionHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sectionTitle { margin: 0; font-size: 17px; font-weight: 800; color: var(--text-primary); }
+.text { margin: 0; font-size: 15px; line-height: 1.55; color: var(--text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
+.muted { margin: 0; font-size: 13px; color: var(--text-muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fact { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: var(--input-bg); border: 1px solid var(--card-border); color: var(--text-secondary); }
+.open { color: #1f7a4d; border-color: rgba(31, 122, 77, 0.3); background: rgba(31, 122, 77, 0.08); }
+.closed { color: #c53030; border-color: rgba(197, 48, 48, 0.25); background: rgba(197, 48, 48, 0.06); }
+.rank { color: #8a5300; border-color: rgba(255, 179, 71, 0.45); background: rgba(255, 179, 71, 0.14); text-decoration: none; }
+:global([data-theme='dark']) .open { color: #6fd39f; }
+:global([data-theme='dark']) .closed { color: #ff8f8f; }
+:global([data-theme='dark']) .rank { color: #ffc77a; }
+
+.hours { width: 100%; border-collapse: collapse; font-size: 14px; }
+.hours td { padding: 4px 0; color: var(--text-secondary); }
+.hours td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.today td { color: var(--text-primary); font-weight: 700; }
+
+.photoStrip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.photoStrip img { flex: 0 0 auto; width: 220px; height: 150px; object-fit: cover; border-radius: 14px; scroll-snap-align: start; background: var(--input-bg); }
+
+.cards { display: grid; gap: 10px; }
+@media (min-width: 640px) { .cards { grid-template-columns: 1fr 1fr; } }
+.item { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--card-border); background: var(--input-bg); min-width: 0; }
+.item img { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; }
+.itemNoImg { grid-template-columns: 1fr; }
+.itemTitle { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+.price { font-size: 14px; font-weight: 800; color: var(--primary); }
+.itemText { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.linkBtn { font: inherit; font-size: 13px; font-weight: 700; color: var(--primary); background: none; border: 0; padding: 6px 0 0; cursor: pointer; justify-self: start; }
+
+.offer { display: grid; gap: 6px; padding: 14px; border-radius: 14px; border: 1.5px dashed rgba(255, 122, 89, 0.55); background: rgba(255, 122, 89, 0.07); }
+.offerLabel { font-size: 12px; font-weight: 800; color: #c2410c; text-transform: uppercase; letter-spacing: 0.04em; }
+:global([data-theme='dark']) .offerLabel { color: #ff9b7d; }
+.code { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 800; padding: 2px 8px; border-radius: 6px; background: var(--card-bg); border: 1px solid var(--card-border); }
+
+.ratingRow { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; }
+.bigRating { font-family: var(--font-title); font-size: 40px; font-weight: 800; line-height: 1; color: var(--text-primary); }
+.dist { display: grid; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.distRow { display: grid; grid-template-columns: 14px 1fr 28px; gap: 8px; align-items: center; }
+.distTrack { height: 8px; border-radius: 4px; background: var(--input-bg); overflow: hidden; }
+.distFill { height: 100%; border-radius: 4px; background: #f5a524; }
+
+.review { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--card-border); }
+.reviewHead { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.reviewer { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; flex: none; overflow: hidden; background: var(--brand-gradient); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.verified { font-size: 12px; font-weight: 700; color: #1f7a4d; }
+:global([data-theme='dark']) .verified { color: #6fd39f; }
+.reply { margin-left: 12px; padding: 10px 12px; border-left: 3px solid var(--primary); background: var(--input-bg); border-radius: 0 10px 10px 0; display: grid; gap: 4px; }
+.reviewPhotos { display: flex; gap: 6px; flex-wrap: wrap; }
+.reviewPhotos img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; }
+.menuBtn { font: inherit; font-size: 13px; color: var(--text-muted); background: none; border: 0; cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.menuBtn:focus-visible { outline: 3px solid var(--input-focus-glow); }
+
+.starPicker { display: flex; gap: 4px; }
+.starBtn { font-size: 30px; line-height: 1; background: none; border: 0; cursor: pointer; color: rgba(140, 150, 165, 0.45); padding: 2px; border-radius: 6px; }
+.starOn { color: #f5a524; }
+.starBtn:focus-visible { outline: 3px solid var(--input-focus-glow); }

@@ -63,7 +63,7 @@ export default function CloseFriendsPage() {
         
         {/* Info Box */}
         <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.6', background: 'rgba(255,255,255,0.02)', padding: '14px', borderRadius: '10px', border: '1px solid var(--card-border)' }}>
-          We don't send notifications when you edit your Inner Circle list. People in this list will see a green badge on your stories and live broadcasts.
+          We don&apos;t send notifications when you edit your Inner Circle list. People in this list will see a green badge on your stories and live broadcasts.
         </p>
 
         {/* Search Input */}

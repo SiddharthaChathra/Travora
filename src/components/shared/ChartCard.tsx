@@ -19,7 +19,7 @@ export default function ChartCard({
   data,
   labels,
   height = 140,
-  color = '#ec4899',
+  color = '#1d6fd1',
   style
 }: ChartCardProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);

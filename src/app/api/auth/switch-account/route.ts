@@ -1,128 +1,35 @@
-import { NextResponse, NextRequest } from 'next/server';
-import { supabase } from '@/lib/supabase';
-import {
-  verifyAccessToken,
-  generateAccessToken,
-  generateRefreshToken,
-  hashRefreshToken,
-  getDeviceSession,
-  createOrUpdateDeviceSession,
-  setActiveSession,
-  extractTokenFromRequest,
-  getUserProfile,
-} from '@/lib/session';
+import { NextResponse } from 'next/server';
+import { db, must } from '@/lib/server/db';
+import { ApiError, clientIp, jsonWithCookies, parseJson, route } from '@/lib/server/http';
+import { audit, deviceIdFrom, loadClientUser, savedAccounts, startSession } from '@/lib/server/auth';
+import { switchAccountSchema } from '@/lib/validations';
 
-export async function POST(request: NextRequest) {
-  try {
-    // Verify the caller is authenticated (current active account)
-    const token = extractTokenFromRequest(request);
-    if (!token) {
-      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-    }
+/**
+ * Switches the active account on this device. Allowed only if the target
+ * account has a live session on the same device — proven by the httpOnly
+ * device secret, which page JavaScript cannot read or forge.
+ */
+export const POST = route(async (req) => {
+  const { targetUserId } = await parseJson(req, switchAccountSchema);
+  const deviceId = deviceIdFrom(req);
+  if (!deviceId) throw new ApiError(401, 'NO_DEVICE', 'Please log in to this account first.');
 
-    let decoded: any;
-    try {
-      decoded = verifyAccessToken(token);
-    } catch {
-      return NextResponse.json({ error: 'Access token expired or invalid' }, { status: 401 });
-    }
-
-    const body = await request.json();
-    const { deviceId, targetUserId } = body;
-
-    if (!deviceId || !targetUserId) {
-      return NextResponse.json(
-        { error: 'deviceId and targetUserId are required' },
-        { status: 400 }
-      );
-    }
-
-    // Find the device session for the target user
-    const session = await getDeviceSession(deviceId, targetUserId);
-    if (!session) {
-      return NextResponse.json(
-        { error: 'ACCOUNT_NOT_FOUND', message: 'This account is not saved on this device. Please log in first.' },
-        { status: 404 }
-      );
-    }
-
-    // Check if refresh token has expired
-    if (new Date(session.expires_at) < new Date()) {
-      return NextResponse.json(
-        { error: 'SESSION_EXPIRED', message: 'Session for this account has expired. Please log in again.' },
-        { status: 401 }
-      );
-    }
-
-    // Fetch the target user's profile
-    const { data: targetUser } = await supabase
-      .from('users')
-      .select('*')
-      .eq('id', targetUserId)
-      .single();
-
-    if (!targetUser) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      );
-    }
-
-    // Fetch business profile if applicable
-    let businessProfile = null;
-    if (targetUser.role === 'business') {
-      const { data: profile } = await supabase
-        .from('business_profiles')
-        .select('*')
-        .eq('user_id', targetUser.id)
-        .single();
-      businessProfile = profile;
-    }
-
-    // Generate new tokens for the target account
-    const newAccessToken = generateAccessToken({
-      id: targetUser.id,
-      username: targetUser.username,
-      email: targetUser.email,
-      role: targetUser.role,
-    });
-    const newRefreshToken = generateRefreshToken();
-
-    // Rotate refresh token and set as active
-    await createOrUpdateDeviceSession({
-      deviceId,
-      userId: targetUserId,
-      refreshToken: newRefreshToken,
-      setActive: true,
-    });
-
-    const userProfile = getUserProfile(targetUser, businessProfile);
-
-    const response = NextResponse.json({
-      success: true,
-      message: `Switched to @${targetUser.username}`,
-      user: userProfile,
-      token: newAccessToken,
-      accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
-    });
-
-    // Update cookie to new active account
-    response.cookies.set({
-      name: 'travora_session',
-      value: newAccessToken,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 60 * 60 * 24 * 7,
-      path: '/'
-    });
-
-    return response;
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || 'Server error occurred' },
-      { status: 500 }
-    );
+  const session = must(
+    await db().from('device_sessions').select('expires_at').eq('device_id', deviceId).eq('user_id', targetUserId).maybeSingle(),
+  ) as { expires_at: string } | null;
+  if (!session) throw new ApiError(404, 'ACCOUNT_NOT_SAVED', 'This account is not saved on this device. Please log in first.');
+  if (new Date(session.expires_at) < new Date()) {
+    throw new ApiError(401, 'SESSION_EXPIRED', 'This account was signed out. Please log in again.');
   }
-}
+
+  const user = await loadClientUser(targetUserId);
+  if (!user) throw new ApiError(404, 'ACCOUNT_NOT_SAVED', 'This account no longer exists.');
+
+  const res = NextResponse.json({ success: true });
+  await startSession(res, deviceId, { id: user.id, username: user.username, role: user.role }, {
+    userAgent: req.headers.get('user-agent'),
+    ipAddress: clientIp(req),
+  });
+  await audit('auth.switch_account', { userId: user.id, req });
+  return jsonWithCookies({ success: true, user, accounts: await savedAccounts(deviceId) }, res);
+});

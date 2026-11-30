@@ -39,7 +39,7 @@ export default function ContentPreferencesPage() {
         </button>
         <div>
           <h2 style={{ fontSize: '24px', fontWeight: 800, margin: 0 }}>Content Preferences</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Control what recommended travel posts you see from accounts you don't follow</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Control what recommended travel posts you see from accounts you don&apos;t follow</p>
         </div>
       </div>
 

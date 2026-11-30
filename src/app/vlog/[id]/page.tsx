@@ -20,13 +20,6 @@ interface VlogItem {
   followers: string;
   isVerified: boolean;
   captions: Array<{ time: number; text: string }>;
-  featuredStay: {
-    id: string;
-    name: string;
-    image: string;
-    price: string;
-    location: string;
-  };
 }
 
 export default function VlogPlayerPage() {
@@ -56,14 +49,7 @@ export default function VlogPlayerPage() {
         { time: 14, text: "The air is extremely thin here, but look at these spectacular Himalayas!" },
         { time: 20, text: "The winding roads are challenging but the adventure vibes are unmatched." },
         { time: 25, text: "Make sure to subscribe and follow for more raw mountain road trips!" }
-      ],
-      featuredStay: {
-        id: 'list-5',
-        name: 'Manali Alpine Retreat',
-        image: 'https://images.unsplash.com/photo-1502082553048-f009c37129b9?w=800&auto=format&fit=crop&q=80',
-        price: '$80 / night',
-        location: 'Manali, India'
-      }
+      ]
     },
     'vlog-2': {
       id: 'vlog-2',
@@ -85,14 +71,7 @@ export default function VlogPlayerPage() {
         { time: 14, text: "The ocean breeze, cozy lighting, and tropical drinks are absolutely perfect." },
         { time: 20, text: "I've saved the absolute best hidden cafe spot for the end of the vlog." },
         { time: 25, text: "Let's grab a table and check out the menu together!" }
-      ],
-      featuredStay: {
-        id: 'list-2',
-        name: 'Forest Canopy Private Villa',
-        image: 'https://images.unsplash.com/photo-1584132967334-10e028bd69f7?w=800&auto=format&fit=crop&q=80',
-        price: '$450 / night',
-        location: 'Ubud, Bali'
-      }
+      ]
     },
     'vlog-3': {
       id: 'vlog-3',
@@ -114,14 +93,7 @@ export default function VlogPlayerPage() {
         { time: 14, text: "And they're off! The morning sky is filled with a sea of colors." },
         { time: 20, text: "Staring out over the fairy chimneys as the balloons rise in the sunrise." },
         { time: 25, text: "This is a true bucket-list dream. You have to experience this once!" }
-      ],
-      featuredStay: {
-        id: 'list-1',
-        name: 'Grand Oceanfront Deluxe Suite',
-        image: 'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800&auto=format&fit=crop&q=80',
-        price: '$220 / night',
-        location: 'Nusa Dua, Bali'
-      }
+      ]
     },
     'vlog-4': {
       id: 'vlog-4',
@@ -143,14 +115,7 @@ export default function VlogPlayerPage() {
         { time: 14, text: "Listen to the wind rustling through the leaves. It's incredibly peaceful." },
         { time: 20, text: "This is a meditative walk that connects you deeply to nature." },
         { time: 25, text: "Let's walk down this forest trail together in absolute silence." }
-      ],
-      featuredStay: {
-        id: 'list-3',
-        name: 'Tropical Garden Bungalow',
-        image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80',
-        price: '$120 / night',
-        location: 'Seminyak, Bali'
-      }
+      ]
     }
   };
 
@@ -176,18 +141,17 @@ export default function VlogPlayerPage() {
   const [isLiked, setIsLiked] = useState(false);
 
   // Floating Heart reaction particles
-  const [localHearts, setLocalHearts] = useState<Array<{ id: number; x: number; y: number; color: string }>>([]);
+  const [localHearts, setLocalHearts] = useState<Array<{ id: number; x: number; y: number; color: string; drift: number }>>([]);
 
   // Comments/Chat States
   const [comments, setComments] = useState<Array<{ id: string; user: string; text: string; avatarColor: string }>>([
-    { id: '1', user: 'backpacker_sam', text: 'This looks so amazing! Added this to my next itinerary.', avatarColor: 'linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%)' },
+    { id: '1', user: 'backpacker_sam', text: 'This looks so amazing! Added this to my next itinerary.', avatarColor: 'linear-gradient(135deg, #3b82f6 0%, #ff7a59 100%)' },
     { id: '2', user: 'nature_explorer', text: 'Stunning footage! Which camera gear did you use to film this?', avatarColor: 'linear-gradient(135deg, #10b981 0%, #059669 100%)' },
-    { id: '3', user: 'sid_vlogs', text: 'This part of the road is extremely slippery. Glad you made it safely!', avatarColor: 'linear-gradient(135deg, #f59e0b 0%, #ec4899 100%)' },
-    { id: '4', user: 'wander_soul', text: 'Absolutely spectacular. Keep the travel vlogs coming! 🔥', avatarColor: 'linear-gradient(135deg, #a855f7 0%, #6366f1 100%)' }
+    { id: '3', user: 'sid_vlogs', text: 'This part of the road is extremely slippery. Glad you made it safely!', avatarColor: 'linear-gradient(135deg, #f59e0b 0%, #1d6fd1 100%)' },
+    { id: '4', user: 'wander_soul', text: 'Absolutely spectacular. Keep the travel vlogs coming! 🔥', avatarColor: 'linear-gradient(135deg, #ff7a59 0%, #ff8f6b 100%)' }
   ]);
   const [commentInput, setCommentInput] = useState('');
   const [isChatPanelOpen, setIsChatPanelOpen] = useState(true);
-  const [showFeaturedStay, setShowFeaturedStay] = useState(true);
 
   // Refs
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -195,10 +159,6 @@ export default function VlogPlayerPage() {
   const commentsEndRef = useRef<HTMLDivElement>(null);
   const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Reset featured stay visibility when vlog ID changes
-  useEffect(() => {
-    setShowFeaturedStay(true);
-  }, [id]);
 
   // Load vlog and comments from backend database
   useEffect(() => {
@@ -343,11 +303,11 @@ export default function VlogPlayerPage() {
       const rect = containerRef.current.getBoundingClientRect();
       const x = rect.width * 0.35;
       const y = rect.height * 0.45;
-      const colors = ['#ec4899', '#f43f5e', '#ef4444', '#a855f7', '#3b82f6'];
+      const colors = ['#1d6fd1', '#f43f5e', '#ef4444', '#ff7a59', '#3b82f6'];
       const randomColor = colors[Math.floor(Math.random() * colors.length)];
       const heartId = Date.now() + Math.random();
 
-      setLocalHearts(prev => [...prev, { id: heartId, x, y, color: randomColor }]);
+      setLocalHearts(prev => [...prev, { id: heartId, x, y, color: randomColor, drift: Math.random() * 40 - 20 }]);
       setTimeout(() => {
         setLocalHearts(prev => prev.filter(h => h.id !== heartId));
       }, 1500);
@@ -360,7 +320,7 @@ export default function VlogPlayerPage() {
     if (!commentInput.trim()) return;
 
     const userDisplayName = user?.username || 'me';
-    const avatarColor = 'linear-gradient(135deg, #a855f7 0%, #6366f1 100%)';
+    const avatarColor = 'linear-gradient(135deg, #ff7a59 0%, #ff8f6b 100%)';
 
     try {
       const res = await fetch(`/api/vlogs/${vlog.id}/comments`, {
@@ -423,7 +383,7 @@ export default function VlogPlayerPage() {
         left: '-10%',
         width: '600px',
         height: '600px',
-        background: 'radial-gradient(circle, rgba(139, 92, 246, 0.08) 0%, transparent 70%)',
+        background: 'radial-gradient(circle, rgba(255, 122, 89, 0.08) 0%, transparent 70%)',
         pointerEvents: 'none'
       }} />
       <div style={{
@@ -432,7 +392,7 @@ export default function VlogPlayerPage() {
         right: '-10%',
         width: '600px',
         height: '600px',
-        background: 'radial-gradient(circle, rgba(236, 72, 153, 0.06) 0%, transparent 70%)',
+        background: 'radial-gradient(circle, rgba(29, 111, 209, 0.06) 0%, transparent 70%)',
         pointerEvents: 'none'
       }} />
 
@@ -489,8 +449,8 @@ export default function VlogPlayerPage() {
         <div style={{ flex: 7, display: 'flex', flexDirection: 'column', height: '100%', borderRight: '1px solid rgba(255, 255, 255, 0.08)', position: 'relative' }}>
           <div style={{ padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#8b5cf6', boxShadow: '0 0 8px #8b5cf6' }} />
-              <span style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1.5px', color: '#8b5cf6', fontWeight: 800 }}>TRAVORA VLOG</span>
+              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#ff7a59', boxShadow: '0 0 8px #ff7a59' }} />
+              <span style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1.5px', color: '#ff7a59', fontWeight: 800 }}>TRAVORA VLOG</span>
             </div>
             <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{vlog.category} &bull; {vlog.views}</span>
           </div>
@@ -559,108 +519,6 @@ export default function VlogPlayerPage() {
               </motion.div>
             )}
 
-            {showFeaturedStay && (
-              <Link 
-                href={`/venture/listings/${vlog.featuredStay.id}`}
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  position: 'absolute',
-                  left: '20px',
-                  bottom: '80px',
-                  zIndex: 39,
-                  textDecoration: 'none'
-                }}
-              >
-                <motion.div 
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.8 }}
-                  style={{
-                    width: '240px',
-                    background: 'rgba(15, 11, 25, 0.85)',
-                    backdropFilter: 'blur(16px)',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    borderRadius: '12px',
-                    padding: '10px',
-                    boxShadow: '0 10px 24px rgba(0, 0, 0, 0.5)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    transition: 'all 0.2s ease',
-                    textAlign: 'left',
-                    position: 'relative'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(15, 11, 25, 0.95)';
-                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.25)';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(15, 11, 25, 0.85)';
-                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}
-                >
-                  {/* Close button on stay card */}
-                  <button
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setShowFeaturedStay(false);
-                    }}
-                    style={{
-                      position: 'absolute',
-                      top: '-6px',
-                      right: '-6px',
-                      width: '18px',
-                      height: '18px',
-                      borderRadius: '50%',
-                      background: '#ef4444',
-                      border: '1px solid rgba(255,255,255,0.2)',
-                      color: 'white',
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-                      zIndex: 42
-                    }}
-                    title="Dismiss card"
-                  >
-                    &times;
-                  </button>
-
-                  <img src={vlog.featuredStay.image} alt="" style={{ width: '48px', height: '48px', borderRadius: '6px', objectFit: 'cover' }} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ fontSize: '8px', fontWeight: 800, color: '#ec4899', letterSpacing: '0.5px', textTransform: 'uppercase', display: 'block' }}>
-                      Explore Area Stay
-                    </span>
-                    <span style={{ fontSize: '10px', fontWeight: 700, color: 'white', display: 'block', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                      {vlog.featuredStay.name}
-                    </span>
-                    <span style={{ fontSize: '9px', color: 'rgba(255,255,255,0.6)', display: 'block' }}>
-                      {vlog.featuredStay.price}
-                    </span>
-                  </div>
-                  <div style={{
-                    background: 'rgba(236,72,153,0.1)',
-                    border: '1px solid rgba(236,72,153,0.25)',
-                    borderRadius: '6px',
-                    padding: '4px 8px',
-                    color: '#ec4899',
-                    fontSize: '9px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                  }}>
-                    Book
-                  </div>
-                </motion.div>
-              </Link>
-            )}
-
             {localHearts.map((heart) => (
               <motion.div
                 key={heart.id}
@@ -669,7 +527,7 @@ export default function VlogPlayerPage() {
                   opacity: 0, 
                   scale: 1.4, 
                   y: heart.y - 120,
-                  x: heart.x - 12 + (Math.random() * 40 - 20)
+                  x: heart.x - 12 + heart.drift
                 }}
                 transition={{ duration: 1.2, ease: 'easeOut' }}
                 style={{
@@ -752,8 +610,8 @@ export default function VlogPlayerPage() {
                   style={{
                     width: '100%',
                     height: '4px',
-                    accentColor: '#8b5cf6',
-                    background: `linear-gradient(to right, #8b5cf6 ${playbackProgress}%, rgba(255,255,255,0.2) ${playbackProgress}%)`,
+                    accentColor: '#ff7a59',
+                    background: `linear-gradient(to right, #ff7a59 ${playbackProgress}%, rgba(255,255,255,0.2) ${playbackProgress}%)`,
                     borderRadius: '2px',
                     cursor: 'pointer',
                     outline: 'none',
@@ -829,7 +687,7 @@ export default function VlogPlayerPage() {
                         style={{
                           width: '60px',
                           height: '4px',
-                          accentColor: '#8b5cf6',
+                          accentColor: '#ff7a59',
                           background: 'rgba(255,255,255,0.2)',
                           borderRadius: '2px',
                           cursor: 'pointer',
@@ -846,18 +704,18 @@ export default function VlogPlayerPage() {
                     style={{ 
                       background: 'transparent', 
                       border: 'none', 
-                      color: captionsEnabled ? '#8b5cf6' : 'white', 
+                      color: captionsEnabled ? '#ff7a59' : 'white', 
                       cursor: 'pointer', 
                       display: 'flex', 
                       alignItems: 'center',
-                      filter: captionsEnabled ? 'drop-shadow(0 0 4px #8b5cf6)' : 'none',
+                      filter: captionsEnabled ? 'drop-shadow(0 0 4px #ff7a59)' : 'none',
                       transition: 'all 0.2s ease',
                       padding: 0
                     }}
                     title="Toggle Captions"
                   >
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="2" y="4" width="20" height="16" rx="2" ry="2" fill={captionsEnabled ? 'rgba(139, 92, 246, 0.2)' : 'transparent'}></rect>
+                      <rect x="2" y="4" width="20" height="16" rx="2" ry="2" fill={captionsEnabled ? 'rgba(255, 122, 89, 0.2)' : 'transparent'}></rect>
                       <text x="5" y="14" fill="currentColor" fontSize="7" fontWeight="bold" fontFamily="monospace">CC</text>
                     </svg>
                   </button>
@@ -904,7 +762,7 @@ export default function VlogPlayerPage() {
                                 setShowQualityMenu(false);
                               }}
                               style={{
-                                background: quality === opt ? 'rgba(139, 92, 246, 0.25)' : 'transparent',
+                                background: quality === opt ? 'rgba(255, 122, 89, 0.25)' : 'transparent',
                                 border: 'none',
                                 borderRadius: '4px',
                                 color: 'white',
@@ -947,7 +805,7 @@ export default function VlogPlayerPage() {
                   width: '42px', 
                   height: '42px', 
                   borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%)',
+                  background: 'linear-gradient(135deg, #3b82f6 0%, #ff7a59 100%)',
                   color: 'white',
                   display: 'flex',
                   alignItems: 'center',
@@ -1000,15 +858,15 @@ export default function VlogPlayerPage() {
                     borderRadius: '8px',
                     fontSize: '12px',
                     fontWeight: 700,
-                    background: isLiked ? 'rgba(236, 72, 153, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid ' + (isLiked ? 'rgba(236, 72, 153, 0.3)' : 'rgba(255, 255, 255, 0.1)'),
-                    color: isLiked ? '#ec4899' : '#fff',
+                    background: isLiked ? 'rgba(29, 111, 209, 0.15)' : 'rgba(255, 255, 255, 0.05)',
+                    border: '1px solid ' + (isLiked ? 'rgba(29, 111, 209, 0.3)' : 'rgba(255, 255, 255, 0.1)'),
+                    color: isLiked ? '#1d6fd1' : '#fff',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '6px',
                   }}
-                  whileHover={{ scale: 1.04, background: isLiked ? 'rgba(236, 72, 153, 0.2)' : 'rgba(255, 255, 255, 0.08)' }}
+                  whileHover={{ scale: 1.04, background: isLiked ? 'rgba(29, 111, 209, 0.2)' : 'rgba(255, 255, 255, 0.08)' }}
                   whileTap={{ scale: 0.96 }}
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill={isLiked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
@@ -1112,13 +970,13 @@ export default function VlogPlayerPage() {
                       outline: 'none',
                       transition: 'border-color 0.2s ease'
                     }}
-                    onFocus={(e) => e.target.style.borderColor = 'rgba(139, 92, 246, 0.5)'}
+                    onFocus={(e) => e.target.style.borderColor = 'rgba(255, 122, 89, 0.5)'}
                     onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
                   />
                   <button 
                     type="submit"
                     style={{
-                      background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                      background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                       border: 'none',
                       borderRadius: '8px',
                       padding: '8px 12px',
@@ -1126,7 +984,7 @@ export default function VlogPlayerPage() {
                       fontSize: '11px',
                       fontWeight: 700,
                       cursor: 'pointer',
-                      boxShadow: '0 4px 10px rgba(139, 92, 246, 0.2)'
+                      boxShadow: '0 4px 10px rgba(255, 122, 89, 0.2)'
                     }}
                   >
                     Send

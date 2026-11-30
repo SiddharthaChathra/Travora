@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { motion } from 'framer-motion';
+import AccountTypeSettings from '@/components/account/AccountTypeSettings';
 
 export default function AccountTypeToolsPage() {
   const router = useRouter();
@@ -45,16 +45,13 @@ export default function AccountTypeToolsPage() {
         </button>
         <div>
           <h2 style={{ fontSize: '24px', fontWeight: 800, margin: 0 }}>Account Management</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Manage and switch between your authenticated accounts</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Your account type and the accounts saved on this device</p>
         </div>
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
         
-        {/* Info panel */}
-        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.6', background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
-          Travora provides unique features for each profile type. Travelers focus on exploration, while Venture partners manage commercial listings. You must maintain separate accounts for different roles.
-        </p>
+        <AccountTypeSettings />
 
         {/* Saved Accounts list */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -62,7 +59,7 @@ export default function AccountTypeToolsPage() {
           
           {savedAccounts.length === 0 && (
             <p style={{ fontSize: '13px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-              No additional accounts saved. Use "Add an Existing Account" below to add one.
+              No additional accounts saved. Use &quot;Add an Existing Account&quot; below to add one.
             </p>
           )}
 
@@ -74,7 +71,7 @@ export default function AccountTypeToolsPage() {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '16px',
-                background: user?.id === account.userId ? 'rgba(236, 72, 153, 0.08)' : 'var(--card-bg)',
+                background: user?.id === account.userId ? 'rgba(29, 111, 209, 0.08)' : 'var(--card-bg)',
                 border: `1px solid ${user?.id === account.userId ? 'var(--primary)' : 'var(--card-border)'}`,
                 borderRadius: '12px',
                 opacity: account.sessionExpired ? 0.6 : 1,
@@ -89,7 +86,7 @@ export default function AccountTypeToolsPage() {
                   <div style={{ fontSize: '12px', color: account.sessionExpired ? '#ef4444' : 'var(--text-muted)', marginTop: '2px' }}>
                     {account.sessionExpired 
                       ? 'Session expired — please log in again'
-                      : `${account.role === 'business' ? 'Venture Partner' : account.travellerType === 'vlogger' ? 'Vlogger Creator' : 'Traveler'}${user?.id === account.userId ? ' • Active' : ''}`
+                      : `${account.role === 'business' ? 'Business' : account.travellerType === 'vlogger' ? 'Creator' : 'Personal'}${user?.id === account.userId ? ' • Active' : ''}`
                     }
                   </div>
                 </div>
@@ -127,7 +124,7 @@ export default function AccountTypeToolsPage() {
           {/* Add Account button */}
           <button 
             onClick={() => {
-              window.location.href = '/?action=add_account';
+              router.push('/?action=add_account');
             }}
             style={{
               display: 'flex',

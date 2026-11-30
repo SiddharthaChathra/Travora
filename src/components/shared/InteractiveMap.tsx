@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import Supercluster from 'supercluster';
 import 'leaflet/dist/leaflet.css';
+import { ESRI_ATTRIBUTION, ESRI_IMAGERY_URL, addBasemap, type Basemap } from '@/lib/map-tiles';
 
 interface Destination {
   name: string;
@@ -44,6 +45,9 @@ export default function InteractiveMap({
   const [searchThisArea, setSearchThisArea] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(2);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const basemapRef = useRef<Basemap | null>(null);
+  /** Bumped on every style switch so a slow vector load can't replace a newer choice. */
+  const styleSeqRef = useRef(0);
   const superclusterRef = useRef<Supercluster | null>(null);
 
   // Sync destinations to a ref to avoid stale closure in leaflet event callbacks
@@ -52,16 +56,6 @@ export default function InteractiveMap({
     destinationsRef.current = destinations;
   }, [destinations]);
 
-  // Checkout bottom sheet states
-  const [activeCheckoutDest, setActiveCheckoutDest] = useState<Destination | null>(null);
-  const [couponCode, setCouponCode] = useState<string>('');
-  const [isCouponApplied, setIsCouponApplied] = useState<boolean>(false);
-  const [couponDiscount, setCouponDiscount] = useState<number>(0);
-  const [commissionAmount, setCommissionAmount] = useState<number>(0);
-  const [bookingSuccess, setBookingSuccess] = useState<boolean>(false);
-  const [checkInDate, setCheckInDate] = useState<string>('2026-07-20');
-  const [checkOutDate, setCheckOutDate] = useState<string>('2026-07-23');
-  const [guestCount, setGuestCount] = useState<number>(2);
 
   // Quest Check-in states
   const [activeQuest, setActiveQuest] = useState<{ name: string; lat: number; lng: number; rewardCode: string; rewardDesc: string } | null>(null);
@@ -238,7 +232,10 @@ export default function InteractiveMap({
     }
   };
 
-  calculateRouteRef.current = calculateRoute;
+  // Keep the ref pointing at the latest closure for Leaflet's popup handlers.
+  useEffect(() => {
+    calculateRouteRef.current = calculateRoute;
+  });
 
   // Initialize Map
   useEffect(() => {
@@ -251,19 +248,21 @@ export default function InteractiveMap({
       minZoom: 2,
       maxZoom: 18,
       zoomControl: false, // Disabling standard zoom control to render custom dark UI controls
-      attributionControl: false
+      // Map data licences (OpenStreetMap, OpenFreeMap, Esri) require visible attribution.
+      attributionControl: true
     });
+    map.attributionControl?.setPrefix(false);
 
     mapInstanceRef.current = map;
 
     // Register popupopen event listener to delegate click handler on directions CTA
-    map.on('popupopen', (e: any) => {
+    map.on('popupopen', (e: L.PopupEvent) => {
       const popupEl = e.popup.getElement();
       if (!popupEl) return;
 
       const planBtn = popupEl.querySelector('.plan-trip-btn');
       if (planBtn) {
-        planBtn.addEventListener('click', (ev: any) => {
+        planBtn.addEventListener('click', (ev: Event) => {
           ev.preventDefault();
           ev.stopPropagation();
           const destName = planBtn.getAttribute('data-dest');
@@ -275,7 +274,7 @@ export default function InteractiveMap({
       
       const dirBtn = popupEl.querySelector('.get-directions-btn');
       if (dirBtn) {
-        dirBtn.addEventListener('click', (ev: any) => {
+        dirBtn.addEventListener('click', (ev: Event) => {
           ev.preventDefault();
           ev.stopPropagation();
           const destName = dirBtn.getAttribute('data-dest');
@@ -288,38 +287,17 @@ export default function InteractiveMap({
 
       const bookBtn = popupEl.querySelector('.instant-book-btn');
       if (bookBtn) {
-        bookBtn.addEventListener('click', (ev: any) => {
+        bookBtn.addEventListener('click', (ev: Event) => {
           ev.preventDefault();
           ev.stopPropagation();
-          const destName = bookBtn.getAttribute('data-dest');
-          if (destName) {
-            const foundDest = destinationsRef.current.find((d: any) => d.name === destName);
-            if (foundDest) {
-              setActiveCheckoutDest(foundDest);
-              setBookingSuccess(false);
-              setIsCouponApplied(false);
-              setCouponDiscount(0);
-              setCommissionAmount(0);
-              
-              // Pre-apply saved codes from localStorage if available
-              const savedCode = localStorage.getItem('active_sponsorship_code');
-              if (savedCode) {
-                setCouponCode(savedCode);
-                const discount = Number((foundDest.price * 3 * 0.10).toFixed(2));
-                setCouponDiscount(discount);
-                setIsCouponApplied(true);
-                setCommissionAmount(Number((foundDest.price * 3 * 0.05).toFixed(2)));
-              } else {
-                setCouponCode('');
-              }
-            }
-          }
+          // Real, verified stays and agencies on Travora (no invented hotels or checkout).
+          window.location.href = '/businesses';
         });
       }
 
       const questBtn = popupEl.querySelector('.check-in-quest-btn');
       if (questBtn) {
-        questBtn.addEventListener('click', (ev: any) => {
+        questBtn.addEventListener('click', (ev: Event) => {
           ev.preventDefault();
           ev.stopPropagation();
           const questName = questBtn.getAttribute('data-quest');
@@ -369,23 +347,31 @@ export default function InteractiveMap({
 
 
   // Helper to switch tile layers
-  const updateTileLayer = (style: 'dark' | 'satellite') => {
+  function updateTileLayer(style: 'dark' | 'satellite') {
     const map = mapInstanceRef.current;
     if (!map) return;
 
+    const seq = ++styleSeqRef.current;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
+    }
+    basemapRef.current?.remove();
+    basemapRef.current = null;
+
+    if (style === 'dark') {
+      addBasemap(L, map, { dark: true, alwaysDark: true }).then((b) => {
+        if (seq !== styleSeqRef.current || mapInstanceRef.current !== map) b.remove();
+        else basemapRef.current = b;
+      });
+      return;
     }
 
-    const darkUrl = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-    const satelliteUrl = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-
-    const newLayer = L.tileLayer(style === 'dark' ? darkUrl : satelliteUrl, {
-      maxZoom: 18
+    tileLayerRef.current = L.tileLayer(ESRI_IMAGERY_URL, {
+      maxZoom: 18,
+      attribution: ESRI_ATTRIBUTION,
     }).addTo(map);
-
-    tileLayerRef.current = newLayer;
-  };
+  }
 
   // Switch map style when toggled
   useEffect(() => {
@@ -406,8 +392,8 @@ export default function InteractiveMap({
 
       // Find the marker programmatically and trigger preview
       setTimeout(() => {
-        markersLayerRef.current?.eachLayer((layer: any) => {
-          if (layer.options && layer.options.title === selectedDestinationName) {
+        markersLayerRef.current?.eachLayer((layer) => {
+          if (layer instanceof L.Marker && layer.options.title === selectedDestinationName) {
             layer.openPopup();
           }
         });
@@ -416,7 +402,7 @@ export default function InteractiveMap({
   }, [selectedDestinationName]);
 
   // Sync visible cards callback based on viewport bounds
-  const updateVisibleDestinations = () => {
+  function updateVisibleDestinations() {
     const map = mapInstanceRef.current;
     if (!map) return;
 
@@ -431,7 +417,7 @@ export default function InteractiveMap({
     });
 
     onVisibleDestinationsChange(visibleNames);
-  };
+  }
 
   // Re-trigger filtering on toggle
   useEffect(() => {
@@ -477,7 +463,7 @@ export default function InteractiveMap({
   }, [destinations, zoom, hoveredDestinationName, selectedDestinationName]);
 
   // Render clustered markers
-  const renderMapMarkers = () => {
+  function renderMapMarkers() {
     const map = mapInstanceRef.current;
     const markersLayer = markersLayerRef.current;
     const index = superclusterRef.current;
@@ -545,7 +531,7 @@ export default function InteractiveMap({
           iconAnchor: [0, 0]
         });
 
-        // Popup hover preview card with Instant Book integration
+        // Popup hover preview card (sample destinations; no prices, nothing bookable)
         const popupContent = `
           <div class="map-hover-card animate-slide-up" style="pointer-events: auto;">
             <img src="${dest.img}" class="map-hover-card-img" />
@@ -553,7 +539,6 @@ export default function InteractiveMap({
               <h4 class="map-hover-card-title">${dest.name}</h4>
               <div class="map-hover-card-meta" style="margin-bottom: 8px;">
                 <span class="map-hover-card-rating">★ ${dest.ratingNum}</span>
-                <span class="map-hover-card-price">$${dest.price}/night</span>
               </div>
               <div style="display: flex; flex-direction: column; gap: 4px;">
                 <button class="plan-trip-btn" data-dest="${dest.name}" style="width: 100%; padding: 6px 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; color: white; font-size: 10px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;">
@@ -565,8 +550,8 @@ export default function InteractiveMap({
                   </svg>
                   Get Directions
                 </button>
-                <button class="instant-book-btn" data-dest="${dest.name}" style="width: 100%; padding: 6px 10px; background: var(--brand-gradient); border: none; border-radius: 6px; color: white; font-size: 10px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 4px 10px rgba(236,72,153,0.35);">
-                  ⚡ Instant Book
+                <button class="instant-book-btn" data-dest="${dest.name}" style="width: 100%; padding: 6px 10px; background: var(--brand-gradient); border: none; border-radius: 6px; color: white; font-size: 10px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 4px 10px rgba(29, 111, 209,0.35);">
+                  Find stays on Travora
                 </button>
               </div>
             </div>
@@ -642,10 +627,10 @@ export default function InteractiveMap({
           className: 'custom-hover-popup'
         });
     });
-  };
+  }
 
   // Zoom to fit all coordinates
-  const fitAllDestinations = () => {
+  function fitAllDestinations() {
     const map = mapInstanceRef.current;
     if (!map) return;
 
@@ -655,7 +640,7 @@ export default function InteractiveMap({
     const latLngs = coords.map(c => L.latLng(c.lat, c.lng));
     const bounds = L.latLngBounds(latLngs);
     map.fitBounds(bounds, { padding: [50, 50] });
-  };
+  }
 
   const handleZoomIn = () => {
     mapInstanceRef.current?.zoomIn();
@@ -732,7 +717,7 @@ export default function InteractiveMap({
 
         /* Destination Location Pin Styling */
         .custom-map-marker {
-          background: var(--brand-gradient, linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%));
+          background: var(--brand-gradient, linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%));
           color: white;
           font-size: 11px;
           font-weight: 800;
@@ -753,7 +738,7 @@ export default function InteractiveMap({
  
         .custom-map-marker.hovered, .custom-map-marker:hover {
           transform: translate(-50%, -100%) translateY(-8px) scale(1.1);
-          box-shadow: 0 8px 18px rgba(236, 72, 153, 0.4);
+          box-shadow: 0 8px 18px rgba(29, 111, 209, 0.4);
           z-index: 999;
         }
  
@@ -778,7 +763,7 @@ export default function InteractiveMap({
           height: 0;
           border-left: 6px solid transparent;
           border-right: 6px solid transparent;
-          border-top: 6px solid #8b5cf6;
+          border-top: 6px solid #ff7a59;
           transition: border-top-color 0.2s ease;
         }
  
@@ -790,7 +775,7 @@ export default function InteractiveMap({
         .custom-cluster-marker {
           background: rgba(9, 8, 15, 0.85);
           backdrop-filter: blur(8px);
-          border: 2.5px solid #ec4899;
+          border: 2.5px solid #1d6fd1;
           color: white;
           font-size: 12px;
           font-weight: 800;
@@ -800,13 +785,13 @@ export default function InteractiveMap({
           display: flex;
           align-items: center;
           justify-content: center;
-          box-shadow: 0 4px 12px rgba(236,72,153,0.3);
+          box-shadow: 0 4px 12px rgba(29, 111, 209,0.3);
           transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
 
         .custom-cluster-marker:hover {
           transform: scale(1.15);
-          box-shadow: 0 6px 18px rgba(236,72,153,0.5);
+          box-shadow: 0 6px 18px rgba(29, 111, 209,0.5);
         }
 
         /* Hover Preview Styling */
@@ -1159,7 +1144,7 @@ export default function InteractiveMap({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
-                boxShadow: '0 4px 12px rgba(236,72,153,0.3)'
+                boxShadow: '0 4px 12px rgba(29, 111, 209,0.3)'
               }}
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
@@ -1167,234 +1152,6 @@ export default function InteractiveMap({
               </svg>
               Navigate in Google Maps
             </a>
-          </div>
-        </div>
-      )}
-
-      {/* 1. INSTANT CHECKOUT MODAL */}
-      {activeCheckoutDest && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(5, 6, 12, 0.85)',
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 99999,
-          padding: '24px'
-        }}>
-          <div style={{
-            width: '100%',
-            maxWidth: '420px',
-            background: 'rgba(15, 18, 30, 0.9)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: '24px',
-            padding: '28px',
-            boxShadow: '0 24px 64px rgba(0,0,0,0.8)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '20px',
-            color: 'white',
-            fontFamily: 'var(--font-body)'
-          }}>
-            {!bookingSuccess ? (
-              <>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h3 style={{ fontSize: '20px', fontWeight: 900, margin: 0, background: 'linear-gradient(135deg, #fff 0%, #cbd5e1 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-                    ⚡ Instant Booking Checkout
-                  </h3>
-                  <button 
-                    onClick={() => setActiveCheckoutDest(null)}
-                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '22px', cursor: 'pointer', padding: 0 }}
-                  >
-                    &times;
-                  </button>
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.04)' }}>
-                  <img src={activeCheckoutDest.img} style={{ width: '70px', height: '70px', borderRadius: '8px', objectFit: 'cover' }} />
-                  <div style={{ flex: 1 }}>
-                    <h4 style={{ fontSize: '14px', fontWeight: 800, margin: '0 0 4px' }}>{activeCheckoutDest.name}</h4>
-                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{activeCheckoutDest.category} • ★ {activeCheckoutDest.ratingNum}</span>
-                    <span style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: 'var(--primary)', marginTop: '4px' }}>${activeCheckoutDest.price}/night</span>
-                  </div>
-                </div>
-
-                {/* Date Inputs */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Check In</label>
-                    <input 
-                      type="date" 
-                      value={checkInDate}
-                      onChange={(e) => setCheckInDate(e.target.value)}
-                      style={{ width: '100%', padding: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: 'white', fontSize: '12px' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Check Out</label>
-                    <input 
-                      type="date" 
-                      value={checkOutDate}
-                      onChange={(e) => setCheckOutDate(e.target.value)}
-                      style={{ width: '100%', padding: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: 'white', fontSize: '12px' }}
-                    />
-                  </div>
-                </div>
-
-                {/* Guest Count */}
-                <div>
-                  <label style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Guests</label>
-                  <select 
-                    value={guestCount}
-                    onChange={(e) => setGuestCount(Number(e.target.value))}
-                    style={{ width: '100%', padding: '10px', background: 'rgba(15, 18, 30, 0.9)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: 'white', fontSize: '12px' }}
-                  >
-                    <option value={1}>1 Guest</option>
-                    <option value={2}>2 Guests</option>
-                    <option value={3}>3 Guests</option>
-                    <option value={4}>4 Guests</option>
-                  </select>
-                </div>
-
-                {/* Promo Code input */}
-                <div>
-                  <label style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>Promo Referral Code</label>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <input 
-                      type="text" 
-                      value={couponCode}
-                      onChange={(e) => setCouponCode(e.target.value)}
-                      placeholder="e.g. SOPHIA10"
-                      style={{ flex: 1, padding: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: 'white', fontSize: '12px' }}
-                    />
-                    <button 
-                      onClick={() => {
-                        const subtotal = activeCheckoutDest.price * 3;
-                        let discount = 0;
-                        let applied = false;
-                        const codeUpper = couponCode.toUpperCase().trim();
-                        if (codeUpper.endsWith('10') || codeUpper.includes('SOPHIA')) {
-                          discount = subtotal * 0.10;
-                          applied = true;
-                        } else if (codeUpper.endsWith('15') || codeUpper.includes('AMALFI')) {
-                          discount = subtotal * 0.15;
-                          applied = true;
-                        } else if (codeUpper.includes('FREE') || codeUpper.includes('MARCUS') || codeUpper.includes('ICELAND')) {
-                          discount = subtotal * 0.20;
-                          applied = true;
-                        } else if (codeUpper.length > 0) {
-                          discount = subtotal * 0.05;
-                          applied = true;
-                        }
-
-                        if (applied) {
-                          setIsCouponApplied(true);
-                          setCouponDiscount(Number(discount.toFixed(2)));
-                          setCommissionAmount(Number((subtotal * 0.05).toFixed(2)));
-                        } else {
-                          alert("Invalid coupon code.");
-                        }
-                      }}
-                      style={{ padding: '0 16px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: 'white', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
-                    >
-                      Apply
-                    </button>
-                  </div>
-                  {isCouponApplied && (
-                    <span style={{ fontSize: '10px', color: '#10b981', display: 'block', marginTop: '6px', fontWeight: 600 }}>
-                      ✓ Discount Code Applied! (5% commission allocated to sponsoring Creator)
-                    </span>
-                  )}
-                </div>
-
-                {/* Price Summary */}
-                <div style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '12px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                    <span style={{ color: 'var(--text-muted)' }}>${activeCheckoutDest.price} x 3 nights</span>
-                    <span>${activeCheckoutDest.price * 3}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                    <span style={{ color: 'var(--text-muted)' }}>Occupancy Taxes &amp; Fees (10%)</span>
-                    <span>${(activeCheckoutDest.price * 3 * 0.10).toFixed(2)}</span>
-                  </div>
-                  {isCouponApplied && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#10b981' }}>
-                      <span>Sponsor Code Discount</span>
-                      <span>-${couponDiscount}</span>
-                    </div>
-                  )}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '8px', fontWeight: 800 }}>
-                    <span>Total Price</span>
-                    <span style={{ color: 'white' }}>${(activeCheckoutDest.price * 3 * 1.10 - (isCouponApplied ? couponDiscount : 0)).toFixed(2)}</span>
-                  </div>
-
-                  {isCouponApplied && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: '#eab308', background: 'rgba(234,179,8,0.05)', padding: '6px 8px', borderRadius: '4px', border: '1px solid rgba(234,179,8,0.1)', marginTop: '4px' }}>
-                      <span>Vlogger Commission Paid:</span>
-                      <strong>${commissionAmount}</strong>
-                    </div>
-                  )}
-                </div>
-
-                {/* Actions */}
-                <div style={{ display: 'flex', gap: '12px', marginTop: '4px' }}>
-                  <button 
-                    onClick={() => {
-                      const total = activeCheckoutDest.price * 3 * 1.10 - (isCouponApplied ? couponDiscount : 0);
-                      
-                      // Write to local storage for Venture Dashboard tracking
-                      const currentBookings = JSON.parse(localStorage.getItem('traveholic_bookings') || '[]');
-                      currentBookings.push({
-                        id: 'book-' + Date.now(),
-                        hotel: activeCheckoutDest.name,
-                        price: total,
-                        referralCode: isCouponApplied ? couponCode.toUpperCase() : 'DIRECT',
-                        commission: isCouponApplied ? commissionAmount : 0,
-                        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-                        guests: guestCount
-                      });
-                      localStorage.setItem('traveholic_bookings', JSON.stringify(currentBookings));
-                      
-                      setBookingSuccess(true);
-                    }}
-                    style={{ flex: 1, padding: '14px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '12px', color: 'white', fontWeight: 800, fontSize: '13px', cursor: 'pointer', boxShadow: '0 4px 15px rgba(236,72,153,0.3)' }}
-                  >
-                    Confirm &amp; Pay
-                  </button>
-                  <button 
-                    onClick={() => setActiveCheckoutDest(null)}
-                    style={{ padding: '14px 20px', background: 'transparent', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', color: 'white', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px 0' }}>
-                <span style={{ fontSize: '48px' }}>🎉</span>
-                <h3 style={{ fontSize: '20px', fontWeight: 900, margin: 0, color: 'white' }}>Booking Confirmed!</h3>
-                <p style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: '1.6', margin: 0 }}>
-                  Your stay at <strong>{activeCheckoutDest.name}</strong> is confirmed. A traveler referral credit voucher has been linked to your profile.
-                </p>
-                {isCouponApplied && (
-                  <div style={{ background: 'rgba(16,185,129,0.05)', border: '1px solid rgba(16,185,129,0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#34d399' }}>
-                    Sponsor discount code <strong>{couponCode.toUpperCase()}</strong> validated. A 5% marketing affiliate reward has been dispatched to the creator's wallet.
-                  </div>
-                )}
-                <button 
-                  onClick={() => {
-                    setActiveCheckoutDest(null);
-                    // trigger page refresh or custom event for dashboard tracking if needed
-                  }}
-                  style={{ width: '100%', padding: '12px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: 'white', fontWeight: 700, fontSize: '12px', cursor: 'pointer', marginTop: '12px' }}
-                >
-                  Done
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -1487,7 +1244,7 @@ export default function InteractiveMap({
                   alert(`Code "${activeQuest.rewardCode}" copied to clipboard! Try applying it at checkout.`);
                   setActiveQuest(null);
                 }}
-                style={{ width: '100%', padding: '12px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '8px', color: 'white', fontWeight: 800, fontSize: '11px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(236,72,153,0.3)' }}
+                style={{ width: '100%', padding: '12px', background: 'var(--brand-gradient)', border: 'none', borderRadius: '8px', color: 'white', fontWeight: 800, fontSize: '11px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(29, 111, 209,0.3)' }}
               >
                 Copy Coupon &amp; Use Checkout
               </button>

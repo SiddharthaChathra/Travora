@@ -2,8 +2,6 @@
 
 # dependencies
 /node_modules
-/backend/node_modules
-/frontend/node_modules
 /.pnp
 .pnp.*
 .yarn/*
@@ -17,9 +15,7 @@
 
 # next.js
 /.next/
-/frontend/.next/
 /out/
-/frontend/out/
 
 # production
 /build
@@ -47,3 +43,10 @@ next-env.d.ts
 # databases
 *.db
 travora.db
+
+# allow the template
+!.env.example
+
+# test artifacts
+/test-results/
+/playwright-report/

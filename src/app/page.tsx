@@ -5,16 +5,147 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Logo from '@/components/Logo';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
+import { apiFetch } from '@/lib/api-client';
+import { uploadMedia } from '@/lib/upload-client';
+import { createAudioContext } from '@/lib/browser';
+import SavedTrips from '@/components/trip/SavedTrips';
+import LiveComingSoon from '@/components/live/LiveComingSoon';
+import HomeSidePanel from '@/components/home/HomeSidePanel';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import MapLoader from '@/components/shared/MapLoader';
 import FollowButton from '@/components/shared/FollowButton';
 import TheTrail from '@/components/shared/TheTrail';
+import AccountBadge from '@/components/account/AccountBadge';
+import CaptionSuggester from '@/components/ai/CaptionSuggester';
+import { accountKindOf, type AccountKind } from '@/lib/account-types';
 
 const InteractiveMap = dynamic(() => import('@/components/shared/InteractiveMap'), {
   ssr: false,
   loading: () => <MapLoader />
 });
+
+/** Another traveller's profile shown from a reel or mention (sample data until profiles load from the API). */
+interface ProfileOwner {
+  username: string;
+  fullName: string;
+  avatarUrl: string | null;
+  bio: string;
+  followersCount: string;
+  followingCount: string;
+  postsCount: string;
+  countriesCount: string;
+  badgesCount: string;
+  /** Account kind, when known (drives the profile badge). */
+  kind?: AccountKind;
+}
+
+/** One story in the tray/viewer (flattened from the grouped /api/stories response). */
+interface StoryItem {
+  id: string;
+  username: string;
+  avatar: string;
+  image: string;
+  caption: string;
+  viewed: boolean;
+  isLive: boolean;
+}
+
+interface NotificationItem {
+  id: string;
+  username: string;
+  avatar: string;
+  type: string;
+  text: string;
+  time: string;
+}
+
+interface SuggestedPerson {
+  id: string;
+  name: string;
+  username: string;
+  bio: string;
+  avatar: string;
+  mutualAvatar: string;
+  mutualText: string;
+  isOpenToWork: boolean;
+  verified: boolean;
+  linkedin: boolean;
+  connected: boolean;
+}
+
+// framer-motion cubic-bezier easing (ease-out-expo).
+const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
+
+// Randomness for visual effects. Call only from event handlers, timers and
+// effects — never during render, or every re-render would change the output.
+const randomBetween = (min: number, max: number) => min + Math.random() * (max - min);
+const pickRandom = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
+const uniqueNumericId = () => Date.now() + Math.random();
+
+interface ConfettiParticle {
+  id: number;
+  color: string;
+  size: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+}
+
+const CONFETTI_COLORS = ['#f59e0b', '#3b82f6', '#10b981', '#ff7a59', '#f43f5e', '#06b6d4'];
+
+function makeConfetti(): ConfettiParticle[] {
+  return Array.from({ length: 60 }, (_, i) => ({
+    id: Date.now() + i,
+    color: pickRandom(CONFETTI_COLORS),
+    size: randomBetween(6, 12),
+    x: 50 + randomBetween(-5, 5), // center-ish horizontally
+    y: 40 + randomBetween(-5, 5), // middle-ish vertically
+    vx: randomBetween(-6, 6),
+    vy: randomBetween(-11.2, 2.8) - 4
+  }));
+}
+
+/** Opening chat lines shown when a viewer joins a (sample) live stream. */
+const INITIAL_LIVE_CHATS = [
+  { id: 'chat-1', user: 'backpacker_alex', text: 'This stream is absolutely insane! 😍', avatarColor: '#1d6fd1', isVerified: true },
+  { id: 'chat-2', user: 'wanderlust_jen', text: 'So clean! Adds to my bucket list.', avatarColor: '#ff7a59' },
+  { id: 'chat-3', user: 'nature_seeker', text: 'Woooooah! 🏔️', avatarColor: '#14b8a6' },
+  { id: 'chat-4', user: 'explorer_sam', text: 'Stunning sunset quality!', avatarColor: '#f59e0b', isVerified: true }
+];
+
+/** Mirrors the server's password rules (src/lib/validations.ts). */
+const checkPassword = (val: string) => ({
+  length: val.length >= 8,
+  uppercase: /[A-Z]/.test(val),
+  lowercase: /[a-z]/.test(val),
+  number: /[0-9]/.test(val),
+  special: /[^A-Za-z0-9]/.test(val)
+});
+
+function PasswordChecklist({ pwd }: { pwd: string }) {
+  if (!pwd) return null;
+  const checks = checkPassword(pwd);
+  if (Object.values(checks).every(Boolean)) return null;
+
+  return (
+    <ul style={{ fontSize: '11px', color: 'var(--accent-red)', marginTop: '8px', paddingLeft: '16px', lineHeight: '1.6', fontWeight: 500 }}>
+      {!checks.length && <li>At least 8 characters</li>}
+      {!checks.uppercase && <li>One uppercase letter</li>}
+      {!checks.lowercase && <li>One lowercase letter</li>}
+      {!checks.number && <li>One number</li>}
+      {!checks.special && <li>One special character</li>}
+    </ul>
+  );
+}
+
+interface StoryHighlight {
+  id: string;
+  title: string;
+  cover: string;
+  stories: { img: string; caption: string }[];
+}
 
 interface HighlightStoryModalProps {
   selectedHighlight: string;
@@ -24,8 +155,8 @@ interface HighlightStoryModalProps {
   storyTimerProgress: number;
   storyImageLoaded: boolean;
   setStoryImageLoaded: (loaded: boolean) => void;
-  highlights: any[];
-  user: any;
+  highlights: StoryHighlight[];
+  user: { username: string };
   renderAvatar: (username: string, size?: number) => React.ReactNode;
 }
 
@@ -65,7 +196,7 @@ function HighlightStoryModal({
 
         {/* Progress Segment indicators */}
         <div className="story-progress-segments-bar">
-          {hl.stories.map((s: any, idx: number) => {
+          {hl.stories.map((s, idx) => {
             const isCompleted = idx < activeStoryIdx;
             const isActive = idx === activeStoryIdx;
             const fillWidth = isCompleted ? '100%' : isActive ? `${storyTimerProgress}%` : '0%';
@@ -177,7 +308,7 @@ const followRequestsPanelVariants = {
     scale: 0.97,
     y: -10,
     filter: 'blur(4px)',
-    boxShadow: '0 0 0px rgba(139, 92, 246, 0)',
+    boxShadow: '0 0 0px rgba(255, 122, 89, 0)',
     borderColor: 'rgba(255, 255, 255, 0.06)',
     transition: {
       height: { duration: 0.3, ease: [0.16, 1, 0.3, 1] },
@@ -197,10 +328,10 @@ const followRequestsPanelVariants = {
     scale: 1,
     y: 0,
     filter: 'blur(0px)',
-    borderColor: ['rgba(139, 92, 246, 0.8)', 'rgba(139, 92, 246, 0.3)', 'rgba(255, 255, 255, 0.08)'],
+    borderColor: ['rgba(255, 122, 89, 0.8)', 'rgba(255, 122, 89, 0.3)', 'rgba(255, 255, 255, 0.08)'],
     boxShadow: [
-      '0 0 15px rgba(139, 92, 246, 0.4), inset 0 0 8px rgba(139, 92, 246, 0.2)',
-      '0 0 8px rgba(139, 92, 246, 0.15)',
+      '0 0 15px rgba(255, 122, 89, 0.4), inset 0 0 8px rgba(255, 122, 89, 0.2)',
+      '0 0 8px rgba(255, 122, 89, 0.15)',
       '0 4px 16px rgba(0, 0, 0, 0.15)'
     ],
     transition: {
@@ -226,10 +357,10 @@ const shareDropdownVariants = {
     y: 10,
     filter: 'blur(4px)',
     transition: {
-      height: { duration: 0.25, ease: [0.16, 1, 0.3, 1] as any },
+      height: { duration: 0.25, ease: EASE_OUT_EXPO },
       opacity: { duration: 0.15 },
-      scale: { duration: 0.25, ease: [0.16, 1, 0.3, 1] as any },
-      y: { duration: 0.25, ease: [0.16, 1, 0.3, 1] as any },
+      scale: { duration: 0.25, ease: EASE_OUT_EXPO },
+      y: { duration: 0.25, ease: EASE_OUT_EXPO },
       filter: { duration: 0.15 }
     }
   },
@@ -239,17 +370,17 @@ const shareDropdownVariants = {
     scale: 1,
     y: 0,
     filter: 'blur(0px)',
-    borderColor: ['rgba(139, 92, 246, 0.8)', 'rgba(139, 92, 246, 0.3)', 'rgba(255, 255, 255, 0.08)'],
+    borderColor: ['rgba(255, 122, 89, 0.8)', 'rgba(255, 122, 89, 0.3)', 'rgba(255, 255, 255, 0.08)'],
     boxShadow: [
-      '0 0 15px rgba(139, 92, 246, 0.4), inset 0 0 8px rgba(139, 92, 246, 0.2)',
-      '0 0 8px rgba(139, 92, 246, 0.15)',
+      '0 0 15px rgba(255, 122, 89, 0.4), inset 0 0 8px rgba(255, 122, 89, 0.2)',
+      '0 0 8px rgba(255, 122, 89, 0.15)',
       '0 4px 16px rgba(0, 0, 0, 0.15)'
     ],
     transition: {
-      height: { duration: 0.3, ease: [0.16, 1, 0.3, 1] as any },
+      height: { duration: 0.3, ease: EASE_OUT_EXPO },
       opacity: { duration: 0.2 },
-      scale: { duration: 0.3, ease: [0.16, 1, 0.3, 1] as any },
-      y: { duration: 0.3, ease: [0.16, 1, 0.3, 1] as any },
+      scale: { duration: 0.3, ease: EASE_OUT_EXPO },
+      y: { duration: 0.3, ease: EASE_OUT_EXPO },
       filter: { duration: 0.2 },
       borderColor: { duration: 0.8, times: [0, 0.4, 1] },
       boxShadow: { duration: 0.8, times: [0, 0.5, 1] }
@@ -285,6 +416,13 @@ const requestButtonsVariants = {
   expanded: { opacity: 1, scale: 1, transition: { duration: 0.25, delay: 0.1 } }
 };
 
+/** Unique ids for toast messages (a counter: no clock or randomness needed). */
+let toastSeq = 0;
+
+type Tab = 'home' | 'reels' | 'search' | 'create' | 'messages' | 'profile' | 'live';
+const URL_TABS: readonly Tab[] = ['home', 'reels', 'search', 'create', 'messages', 'profile', 'live'];
+
+
 const stripEmojis = (str: string): string => {
   if (!str) return '';
   return str
@@ -300,22 +438,16 @@ export default function Home() {
 
   const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const [showAddAccount, setShowAddAccount] = useState(searchParams?.get('action') === 'add_account');
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get('tab');
-      if (tab && ['home', 'reels', 'search', 'create', 'messages', 'profile', 'live'].includes(tab)) {
-        setActiveTab(tab as any);
-      }
-    }
-  }, []);
 
 
+  // Businesses land on their dashboard, but can still open the social app on purpose
+  // (e.g. /?tab=create to post, /?tab=messages for direct messages).
+  // Read the URL when deciding (after navigation commits), not during render: on in-app
+  // navigation the new page can render before the address bar has changed.
   useEffect(() => {
-    if (!loading && user && !showAddAccount) {
-      if (user.role === 'business') {
-        router.push('/venture/dashboard');
-      }
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    if (!loading && user && !showAddAccount && user.role === 'business' && !requestedTab) {
+      router.push('/venture/dashboard');
     }
   }, [user, loading, router, showAddAccount]);
 
@@ -335,11 +467,11 @@ export default function Home() {
     const initials = cleanName.split('_').map(n => n[0]).join('').toUpperCase().slice(0, 2);
 
     const gradients = [
-      'linear-gradient(135deg, #f59e0b 0%, #ec4899 100%)',
-      'linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%)',
+      'linear-gradient(135deg, #f59e0b 0%, #1d6fd1 100%)',
+      'linear-gradient(135deg, #3b82f6 0%, #ff7a59 100%)',
       'linear-gradient(135deg, #10b981 0%, #059669 100%)',
       'linear-gradient(135deg, #f43f5e 0%, #be123c 100%)',
-      'linear-gradient(135deg, #a855f7 0%, #6366f1 100%)'
+      'linear-gradient(135deg, #ff7a59 0%, #ff8f6b 100%)'
     ];
 
     const hash = cleanName.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
@@ -394,9 +526,9 @@ export default function Home() {
           <stop offset="100%" stopColor="#713f12" />
         </linearGradient>
         <linearGradient id="cosmicRing" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#ec4899" />
-          <stop offset="50%" stopColor="#a855f7" />
-          <stop offset="100%" stopColor="#6366f1" />
+          <stop offset="0%" stopColor="#1d6fd1" />
+          <stop offset="50%" stopColor="#ff7a59" />
+          <stop offset="100%" stopColor="#ff8f6b" />
         </linearGradient>
         <linearGradient id="tealRing" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#22d3ee" />
@@ -478,13 +610,13 @@ export default function Home() {
         return renderMedallionWrapper('cosmicRing', (
           <g transform="translate(18, 18) scale(1.85)" stroke="url(#cosmicRing)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
             {/* Globe latitude/longitude */}
-            <circle cx="12" cy="12" r="9" fill="rgba(168, 85, 247, 0.08)" />
+            <circle cx="12" cy="12" r="9" fill="rgba(255, 122, 89, 0.08)" />
             <path d="M3 12h18" />
             <path d="M12 3v18" />
             <path d="M12 3a15.3 15.3 0 0 1 4 9 15.3 15.3 0 0 1-4 9 15.3 15.3 0 0 1-4-9 15.3 15.3 0 0 1 4-9z" />
             {/* Orbital path lines */}
-            <ellipse cx="12" cy="12" rx="11" ry="3.5" transform="rotate(-30 12 12)" stroke="#ec4899" strokeWidth="0.8" strokeDasharray="3 2" />
-            <ellipse cx="12" cy="12" rx="11" ry="3.5" transform="rotate(40 12 12)" stroke="#6366f1" strokeWidth="0.8" strokeDasharray="3 2" />
+            <ellipse cx="12" cy="12" rx="11" ry="3.5" transform="rotate(-30 12 12)" stroke="#1d6fd1" strokeWidth="0.8" strokeDasharray="3 2" />
+            <ellipse cx="12" cy="12" rx="11" ry="3.5" transform="rotate(40 12 12)" stroke="#ff8f6b" strokeWidth="0.8" strokeDasharray="3 2" />
           </g>
         ));
 
@@ -534,7 +666,7 @@ export default function Home() {
             {/* Map pin */}
             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" fill="rgba(244, 63, 94, 0.08)" />
             {/* Heart shape center */}
-            <path d="M12 7.6c-0.8-1-2.2-1.3-3.2-0.5s-1.2 2.3-0.2 3.3l3.4 3.4 3.4-3.4c1-1 0.8-2.5-0.2-3.3s-2.4-0.5-3.2 0.5z" fill="#ec4899" />
+            <path d="M12 7.6c-0.8-1-2.2-1.3-3.2-0.5s-1.2 2.3-0.2 3.3l3.4 3.4 3.4-3.4c1-1 0.8-2.5-0.2-3.3s-2.4-0.5-3.2 0.5z" fill="#1d6fd1" />
             {/* Local concentric ring ticks */}
             <circle cx="12" cy="10" r="7" strokeDasharray="3 3" opacity="0.6" />
           </g>
@@ -587,10 +719,10 @@ export default function Home() {
         return renderMedallionWrapper('cosmicRing', (
           <g transform="translate(18, 18) scale(1.85)" stroke="url(#cosmicRing)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
             {/* Shield backer */}
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="rgba(99, 102, 241, 0.08)" />
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="rgba(255, 143, 107, 0.08)" />
             {/* Perspective Winding Road */}
             <path d="M12 4l-4 14h8l-4-14z" />
-            <path d="M12 4v14" stroke="#6366f1" strokeDasharray="2 2" strokeWidth="1.5" />
+            <path d="M12 4v14" stroke="#ff8f6b" strokeDasharray="2 2" strokeWidth="1.5" />
           </g>
         ));
 
@@ -599,7 +731,7 @@ export default function Home() {
           <g transform="translate(18, 18) scale(1.85)" stroke="url(#cosmicRing)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
             {/* Three land landmarks (Pyramids, Torii, Column) */}
             {/* Pyramids */}
-            <polygon points="2 18 6 10 11 18" fill="rgba(236, 72, 153, 0.1)" />
+            <polygon points="2 18 6 10 11 18" fill="rgba(29, 111, 209, 0.1)" />
             {/* Torii Gate */}
             <path d="M14 18v-7h6v7m-8-5h10M12 11h10" strokeWidth="1.5" />
             {/* Roman column */}
@@ -623,7 +755,6 @@ export default function Home() {
 
   // Form Switch States
   const [formMode, setFormMode] = useState<'login' | 'signup' | 'forgot_password' | 'verify_otp'>('login');
-  const [userRole, setUserRole] = useState<'traveller' | 'business'>('traveller');
   const [showPassword, setShowPassword] = useState(false);
 
   // Input states (Common)
@@ -633,24 +764,12 @@ export default function Home() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [otp, setOtp] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
 
   // Birthday Selects
-  const [birthMonth, setBirthMonth] = useState('Month');
-  const [birthDay, setBirthDay] = useState('Day');
-  const [birthYear, setBirthYear] = useState('Year');
 
   // Traveller Specific Inputs
-  const [isVlogger, setIsVlogger] = useState(false);
 
   // Business Specific Inputs
-  const [businessType, setBusinessType] = useState<'agency' | 'hotel'>('agency');
-  const [businessName, setBusinessName] = useState('');
-  const [registrationNumber, setRegistrationNumber] = useState('');
-  const [address, setAddress] = useState('');
-  const [websiteUrl, setWebsiteUrl] = useState('');
-  const [bookingModel, setBookingModel] = useState<'direct' | 'redirect'>('direct');
 
   // Form UI Feedback States
   const [errorMsg, setErrorMsg] = useState('');
@@ -660,30 +779,18 @@ export default function Home() {
   // ==========================================
   // Premium Social Feed States
   // ==========================================
-  const [activeTab, setActiveTab] = useState<'home' | 'reels' | 'search' | 'create' | 'messages' | 'profile' | 'live' | 'live-studio' | 'live-dashboard'>('home');
-  const [plannedTrips, setPlannedTrips] = useState<any[]>([]);
+  // Deep links like /?tab=profile (used after saving a trip) choose the starting tab.
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    const tab = searchParams?.get('tab');
+    return URL_TABS.find((t) => t === tab) ?? 'home';
+  });
 
+  // Business accounts don't use the traveller profile (levels, XP, milestones, countries).
+  // Their profile is the public business page, edited from the business dashboard.
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = JSON.parse(localStorage.getItem('traveholic_planned_trips') || '[]');
-        setPlannedTrips(stored);
-      } catch (e) {
-        console.error(e);
-      }
-    }
-  }, [activeTab]);
+    if (user?.role === 'business' && activeTab === 'profile') router.push(`/u/${user.username}`);
+  }, [user, activeTab, router]);
 
-  const deletePlannedTrip = (tripId: string) => {
-    try {
-      const updated = plannedTrips.filter(trip => trip.id !== tripId);
-      setPlannedTrips(updated);
-      localStorage.setItem('traveholic_planned_trips', JSON.stringify(updated));
-      showToast('Trip plan deleted successfully');
-    } catch (e) {
-      console.error(e);
-    }
-  };
 
   // Map interaction states
   const [hoveredDestinationName, setHoveredDestinationName] = useState<string | null>(null);
@@ -793,7 +900,7 @@ export default function Home() {
   const [liveCoppaToggle, setLiveCoppaToggle] = useState(false);
 
   // Travora Live player modal states & chat simulation ticker
-  const [viewerLiveStream, setViewerLiveStream] = useState<any | null>(null);
+  const [viewerLiveStream, setViewerLiveStream] = useState<(typeof activeStreams)[number] | null>(null);
   const [viewerChatMessages, setViewerChatMessages] = useState<Array<{ id: string; user: string; text: string; isVerified?: boolean; avatarColor: string }>>([]);
   const [viewerChatMessageInput, setViewerChatMessageInput] = useState('');
 
@@ -814,10 +921,11 @@ export default function Home() {
   const [showPlayerControls, setShowPlayerControls] = useState(true);
   const [isLiveEdge, setIsLiveEdge] = useState(true);
   const [playbackTime, setPlaybackTime] = useState(100);
+  const [videoDuration, setVideoDuration] = useState(102);
 
   // Heart reactions states
-  const [localHearts, setLocalHearts] = useState<Array<{ id: number; x: number; y: number; color: string }>>([]);
-  const [otherHearts, setOtherHearts] = useState<Array<{ id: number; x: number; color: string }>>([]);
+  const [localHearts, setLocalHearts] = useState<Array<{ id: number; x: number; y: number; color: string; drift: number }>>([]);
+  const [otherHearts, setOtherHearts] = useState<Array<{ id: number; x: number; color: string; wobble: number }>>([]);
   const [reactionCount, setReactionCount] = useState(1420);
 
   // Chat Panel collapsible state
@@ -827,12 +935,8 @@ export default function Home() {
   const [isCaptionsEnabled, setIsCaptionsEnabled] = useState(false);
   const [activeCaption, setActiveCaption] = useState("Welcome to the adventure! Let me know if you can hear me. 🏔️✈️");
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [selectedBookingListing, setSelectedBookingListing] = useState<any | null>(null);
-  const [showBookingSuccess, setShowBookingSuccess] = useState(false);
   const [bookingDates, setBookingDates] = useState({ checkIn: '2026-07-20', checkOut: '2026-07-23' });
-  const [selectedExploreDestination, setSelectedExploreDestination] = useState<any | null>(null);
-  const [showLiveFeaturedStay, setShowLiveFeaturedStay] = useState(true);
-  const [deletingTripId, setDeletingTripId] = useState<string | null>(null);
+  const [selectedExploreDestination, setSelectedExploreDestination] = useState<(typeof baseDestinations)[number] | null>(null);
 
   // Refs
   const viewerVideoRef = useRef<HTMLVideoElement>(null);
@@ -853,20 +957,6 @@ export default function Home() {
     }
   };
 
-  // Reset controls when switching streams
-  useEffect(() => {
-    if (viewerLiveStream) {
-      setIsVideoPlaying(true);
-      setIsLiveEdge(true);
-      setPlaybackTime(100);
-      setShowPlayerControls(true);
-      setIsChatPanelOpen(true);
-      setIsCaptionsEnabled(false);
-      setActiveCaption("Welcome to the adventure! Let me know if you can hear me. 🏔️✈️");
-      setReactionCount(1420 + Math.floor(Math.random() * 200));
-      setShowLiveFeaturedStay(true);
-    }
-  }, [viewerLiveStream]);
 
   // Synchronize playback play/pause state
   const togglePlayPause = () => {
@@ -902,6 +992,7 @@ export default function Home() {
     if (!viewerVideoRef.current) return;
     const current = viewerVideoRef.current.currentTime;
     const duration = viewerVideoRef.current.duration || 1;
+    setVideoDuration(viewerVideoRef.current.duration || 102);
     if (!isLiveEdge) {
       setPlaybackTime((current / duration) * 100);
     }
@@ -910,56 +1001,34 @@ export default function Home() {
   // Format seek-back time or current time offset
   const formatOffset = () => {
     if (isLiveEdge) return '01:42:08';
-    if (!viewerVideoRef.current) return '00:00';
-    const duration = viewerVideoRef.current.duration || 102;
-    const current = viewerVideoRef.current.currentTime;
-    const diff = duration - current;
+    // From state, not the video ref: refs aren't read during render.
+    const diff = videoDuration * (1 - playbackTime / 100);
     const minutes = Math.floor(diff / 60);
     const seconds = Math.floor(diff % 60);
     return `-${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
   };
 
   // Spawn local heart on video container click
-  const handleVideoClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('input')) {
-      return;
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
-    const colors = ['#ec4899', '#f43f5e', '#ef4444', '#a855f7', '#3b82f6'];
-    const randomColor = colors[Math.floor(Math.random() * colors.length)];
-
-    const heartId = Date.now() + Math.random();
-    setLocalHearts(prev => [...prev, { id: heartId, x, y, color: randomColor }]);
-    setReactionCount(prev => prev + 1);
-    playUISound('tap');
-
+  /** Floats a heart up from (x, y) in the player; it removes itself after 1.5s. */
+  const spawnLocalHeart = (x: number, y: number) => {
+    const heartId = uniqueNumericId();
+    const color = pickRandom(['#1d6fd1', '#f43f5e', '#ef4444', '#ff7a59', '#3b82f6']);
+    setLocalHearts(prev => [...prev, { id: heartId, x, y, color, drift: randomBetween(-20, 20) }]);
     setTimeout(() => {
       setLocalHearts(prev => prev.filter(h => h.id !== heartId));
     }, 1500);
   };
 
-  // Periodic automatic stream reactions from other users
-  useEffect(() => {
-    if (!viewerLiveStream) return;
-    const interval = setInterval(() => {
-      if (Math.random() > 0.4) {
-        const colors = ['#ec4899', '#f43f5e', '#ef4444', '#a855f7', '#10b981', '#f59e0b'];
-        const randomColor = colors[Math.floor(Math.random() * colors.length)];
-        const heartId = Date.now() + Math.random();
-        const x = 70 + Math.random() * 20;
-        setOtherHearts(prev => [...prev, { id: heartId, x, color: randomColor }]);
-        setReactionCount(prev => prev + 1);
-        setTimeout(() => {
-          setOtherHearts(prev => prev.filter(h => h.id !== heartId));
-        }, 1800);
-      }
-    }, 1400);
+  const handleVideoClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('input')) {
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    spawnLocalHeart(e.clientX - rect.left, e.clientY - rect.top);
+    setReactionCount(prev => prev + 1);
+    playUISound('tap');
+  };
 
-    return () => clearInterval(interval);
-  }, [viewerLiveStream]);
 
   // Fullscreen toggle handler
   const toggleFullscreen = () => {
@@ -1001,58 +1070,6 @@ export default function Home() {
     }
   }, [viewerChatMessages, isAutoScrollActive]);
 
-  useEffect(() => {
-    if (!viewerLiveStream) {
-      setViewerChatMessages([]);
-      return;
-    }
-
-    const initialChats = [
-      { id: 'chat-1', user: 'backpacker_alex', text: 'This stream is absolutely insane! 😍', avatarColor: '#ec4899', isVerified: true },
-      { id: 'chat-2', user: 'wanderlust_jen', text: 'So clean! Adds to my bucket list.', avatarColor: '#8b5cf6' },
-      { id: 'chat-3', user: 'nature_seeker', text: 'Woooooah! 🏔️', avatarColor: '#14b8a6' },
-      { id: 'chat-4', user: 'explorer_sam', text: 'Stunning sunset quality!', avatarColor: '#f59e0b', isVerified: true }
-    ];
-    setViewerChatMessages(initialChats);
-
-    const mockUserComments = [
-      'Is the temperature cold right now? ❄️',
-      'What camera are you using? The quality is unreal!',
-      'Travora Live has the best stream player interface!',
-      'Grateful for this stream! 📍',
-      'Plotted this on my bucket list map immediately.',
-      'So inspiring! 🎒✈️',
-      'Greetings from California! 🌴',
-      'Love the ambient audio!',
-      'Cannot wait to visit next year!'
-    ];
-
-    const mockUsers = [
-      { user: 'globetrotter_dave', color: '#3b82f6', isVerified: false },
-      { user: 'clara_adventures', color: '#ec4899', isVerified: true },
-      { user: 'zen_nomad', color: '#10b981', isVerified: false },
-      { user: 'peak_chaser', color: '#f59e0b', isVerified: false },
-      { user: 'beach_babe', color: '#14b8a6', isVerified: true }
-    ];
-
-    const chatInterval = setInterval(() => {
-      const randomComment = mockUserComments[Math.floor(Math.random() * mockUserComments.length)];
-      const randomUser = mockUsers[Math.floor(Math.random() * mockUsers.length)];
-
-      setViewerChatMessages((prev: any[]) => [
-        ...prev,
-        {
-          id: `chat-${Date.now()}`,
-          user: randomUser.user,
-          text: randomComment,
-          avatarColor: randomUser.color,
-          isVerified: randomUser.isVerified
-        }
-      ].slice(-50));
-    }, 2200);
-
-    return () => clearInterval(chatInterval);
-  }, [viewerLiveStream]);
 
   // Close share dropdown on click outside
   useEffect(() => {
@@ -1067,12 +1084,11 @@ export default function Home() {
     };
   }, []);
 
-  // Reset share screen view when dropdown closes
-  useEffect(() => {
-    if (!showShareDropdown) {
-      setShareScreen('main');
-    }
-  }, [showShareDropdown]);
+
+  // A closed share dropdown always reopens on its main screen.
+  if (!showShareDropdown && shareScreen !== 'main') {
+    setShareScreen('main');
+  }
 
   // Live Stream Dashboard States
   const [streamStatus, setStreamStatus] = useState<'idle' | 'connecting' | 'live' | 'nodata'>('idle');
@@ -1100,43 +1116,7 @@ export default function Home() {
   const pipVideoRef = useRef<HTMLVideoElement | null>(null);
   const [liveMediaStream, setLiveMediaStream] = useState<MediaStream | null>(null);
 
-  // Webcam Activation Effect
-  useEffect(() => {
-    let activeStream: MediaStream | null = null;
 
-    if (liveSource === 'webcam' && streamStatus === 'live') {
-      navigator.mediaDevices.getUserMedia({ video: true, audio: false })
-        .then((stream) => {
-          activeStream = stream;
-          setLiveMediaStream(stream);
-        })
-        .catch((err) => {
-          console.error("Webcam access error:", err);
-          showToast("Failed to access camera: " + err.message);
-        });
-    }
-
-    return () => {
-      if (activeStream) {
-        activeStream.getTracks().forEach((track) => track.stop());
-      }
-      setLiveMediaStream(null);
-    };
-  }, [liveSource, streamStatus]);
-
-  // Bind video element to media stream
-  useEffect(() => {
-    if (liveMediaStream) {
-      if (liveVideoRef.current) {
-        liveVideoRef.current.srcObject = liveMediaStream;
-        liveVideoRef.current.play().catch(err => console.log("Video playback interrupted", err));
-      }
-      if (pipVideoRef.current) {
-        pipVideoRef.current.srcObject = liveMediaStream;
-        pipVideoRef.current.play().catch(err => console.log("PiP Video playback interrupted", err));
-      }
-    }
-  }, [liveMediaStream, liveVideoRef.current, pipVideoRef.current]);
   const [miniSlideActive, setMiniSlideActive] = useState(false);
   const [miniActiveChatBuddy, setMiniActiveChatBuddy] = useState<string | null>(null);
   const [miniChatInput, setMiniChatInput] = useState('');
@@ -1418,78 +1398,7 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, [liveCategory, activeTab]);
 
-  // Dedicated Vlogs Feed state
-  const [vlogs, setVlogs] = useState([
-    {
-      id: 'vlog-1',
-      username: 'nomad_alex',
-      avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80',
-      location: 'Leh-Ladakh',
-      title: 'Solo biking across the highest motorable road in Khardung La! 🏍️ Peak adventure vibes.',
-      views: '42.8K views',
-      likes: 1254,
-      thumbnail: '/vlog-1.png',
-      duration: '4:15',
-      liked: false
-    },
-    {
-      id: 'vlog-2',
-      username: 'wanderlust_jenny',
-      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
-      location: 'Seminyak, Bali',
-      title: 'Top 5 secret beach cafes you must visit in Bali this year! 🍹🌴 Saved the best for last.',
-      views: '89.2K views',
-      likes: 3821,
-      thumbnail: '/vlog-2.png',
-      duration: '8:40',
-      liked: false
-    },
-    {
-      id: 'vlog-3',
-      username: 'nomad_vlogs',
-      avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=100&auto=format&fit=crop&q=80',
-      location: 'Cappadocia, Turkey',
-      title: 'Waking up at 5 AM to witness hundreds of hot air balloons fill the sky! Absolutely magical ✨',
-      views: '112.5K views',
-      likes: 5410,
-      thumbnail: '/vlog-3.png',
-      duration: '6:20',
-      liked: false
-    },
-    {
-      id: 'vlog-4',
-      username: 'backpack_guide',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
-      location: 'Kyoto, Japan',
-      title: 'Exploring the quiet bamboo forests of Arashiyama in the early morning. Sound on 🔊',
-      views: '61.4K views',
-      likes: 2901,
-      thumbnail: '/vlog-4.png',
-      duration: '5:02',
-      liked: false
-    }
-  ]);
 
-  const toggleLikeVlog = (id: string) => {
-    setVlogs((prev) => {
-      let newLikes = 0;
-      const nextVlogs = prev.map((v) => {
-        if (v.id === id) {
-          newLikes = v.liked ? v.likes - 1 : v.likes + 1;
-          return {
-            ...v,
-            liked: !v.liked,
-            likes: newLikes
-          };
-        }
-        return v;
-      });
-      if (newLikes > 0 || newLikes === 0) { // update likeCounts if we found it
-        setLikeCounts((prevCounts) => ({ ...prevCounts, [id]: newLikes }));
-      }
-      return nextVlogs;
-    });
-  };
 
   interface Post {
     id: string;
@@ -1497,9 +1406,13 @@ export default function Home() {
     avatar: string;
     location: string;
     images: string[];
+    /** Which of the urls in images are videos (rendered with a player). */
+    videos?: string[];
     caption: string;
     hashtags: string[];
     likesCount: number;
+    /** Set for promoted posts from verified businesses (labelled in the feed). */
+    promoted?: { cta: string | null } | null;
     comments: { id: string; username: string; text: string }[];
     image?: string;
     title?: string;
@@ -1516,38 +1429,27 @@ export default function Home() {
   const [feedCursor, setFeedCursor] = useState<string | null>(null);
 
   // Stories list state
-  const [stories, setStories] = useState<any[]>([]);
+  const [stories, setStories] = useState<StoryItem[]>([]);
 
-  // Fetch dynamic stories
+  // Fetch stories (grouped per author by the API; the tray and viewer use one flat item per story)
   useEffect(() => {
-    const token = localStorage.getItem('travora_token');
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    fetch('/api/stories', { headers })
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          // Backend returns grouped stories: [{ user: {username, avatarUrl}, stories: [...] }]
-          // Frontend expects a flat array of story items for the viewer.
-          // For the feed top bar, it probably maps over them. Wait, if it maps over them, it might expect one per user or just flatten them.
-          // The current frontend has 1 story per user in the mock data. Let's flatten them.
-          const flatStories = data.flatMap(group =>
-            group.stories.map((s: any) => ({
-              id: s.id,
-              username: group.user.username,
-              avatar: group.user.avatarUrl || '👤',
-              image: s.imageUrl,
-              caption: s.caption || '',
-              viewed: !group.hasUnread, // Simplify for now
-              isLive: false
-            }))
-          );
-          setStories(flatStories);
-        }
-      })
-      .catch(err => console.error("Error loading stories from DB:", err));
-  }, []);
+    if (!user) return;
+    apiFetch<{ stories: { user: { username: string; avatar: string | null }; items: { id: string; mediaUrl: string; caption: string | null; seen: boolean }[] }[] }>('/api/stories')
+      .then(({ ok, data }) => {
+        if (!ok) return;
+        setStories(data.stories.flatMap(group =>
+          group.items.map(s => ({
+            id: s.id,
+            username: group.user.username,
+            avatar: group.user.avatar || '👤',
+            image: s.mediaUrl,
+            caption: s.caption || '',
+            viewed: s.seen,
+            isLive: false
+          }))
+        ));
+      });
+  }, [user?.id]);
 
   // Active story viewing states
   const [showStoryViewer, setShowStoryViewer] = useState(false);
@@ -1556,35 +1458,26 @@ export default function Home() {
 
   // Notifications State
   const [showNotifications, setShowNotifications] = useState(false);
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
-  // Fetch dynamic notifications
+  // Fetch notifications
   useEffect(() => {
-    const token = localStorage.getItem('travora_token');
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    fetch('/api/notifications', { headers })
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data.data)) {
-          const mapped = data.data.map((n: any) => ({
-            id: n.id,
-            username: n.actor?.username || 'user',
-            avatar: n.actor?.avatarUrl || '👤',
-            type: n.type.toLowerCase(), // 'like', 'comment', 'follow'
-            text: n.type === 'LIKE' ? 'liked your post.' : n.type === 'COMMENT' ? 'commented on your post.' : 'started following you.',
-            time: new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }));
-          setNotifications(mapped);
-
-          // Assuming API returns unread count or we can count them, for now just use the array length or simple logic
-          setUnreadNotifications(data.data.filter((n: any) => !n.isRead).length);
-        }
-      })
-      .catch(err => console.error("Error loading notifications from DB:", err));
-  }, []);
+    if (!user) return;
+    apiFetch<{ notifications: { id: string; type: string; text: string; unread: boolean; createdAt: string; actor: { username: string; avatar: string | null } }[]; unreadCount: number }>('/api/notifications')
+      .then(({ ok, data }) => {
+        if (!ok) return;
+        setNotifications(data.notifications.map(n => ({
+          id: n.id,
+          username: n.actor.username,
+          avatar: n.actor.avatar || '👤',
+          type: n.type,
+          text: n.text,
+          time: new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        })));
+        setUnreadNotifications(data.unreadCount);
+      });
+  }, [user?.id]);
 
   // Settings Drawer State
   const [showSettingsDrawer, setShowSettingsDrawer] = useState(false);
@@ -1592,14 +1485,11 @@ export default function Home() {
 
   // AI Chatbot States
   const [aiChatOpen, setAiChatOpen] = useState(false);
-  const [aiChatMessages, setAiChatMessages] = useState([
-    { sender: 'ai', text: 'Hi! I’m your Travora AI assistant. Ask me anything about itineraries, local tips, or travel recommendations!' }
-  ]);
-  const [aiInput, setAiInput] = useState('');
-  const [aiTyping, setAiTyping] = useState(false);
 
   // Direct Inbox Messages States
-  const [activeChatBuddy, setActiveChatBuddy] = useState('backpacker_sam');
+  // /?tab=messages&to=<username> (the Message button on profiles) opens that chat.
+  const chatDeepLink = searchParams?.get('to')?.replace(/^@/, '').toLowerCase().match(/^[a-z0-9._]{3,30}$/)?.[0] ?? null;
+  const [activeChatBuddy, setActiveChatBuddy] = useState(chatDeepLink ?? 'backpacker_sam');
   const [isSwitchingChat, setIsSwitchingChat] = useState(false);
 
   const handleSwitchActiveChat = (buddy: string) => {
@@ -1618,9 +1508,9 @@ export default function Home() {
     playUISound('click');
 
     // Dynamically update background mood glow color based on category
-    let moodColor = 'rgba(139, 92, 246, 0.15)';
+    let moodColor = 'rgba(255, 122, 89, 0.15)';
     if (cat === 'Mountains') moodColor = 'rgba(59, 130, 246, 0.15)';
-    else if (cat === 'Beaches') moodColor = 'rgba(236, 72, 153, 0.15)';
+    else if (cat === 'Beaches') moodColor = 'rgba(29, 111, 209, 0.15)';
     else if (cat === 'Tropical') moodColor = 'rgba(245, 158, 11, 0.15)';
     else if (cat === 'Cities') moodColor = 'rgba(16, 185, 129, 0.15)';
     else if (cat === 'Winter') moodColor = 'rgba(6, 182, 212, 0.15)';
@@ -1705,6 +1595,7 @@ export default function Home() {
   };
   const [chatInput, setChatInput] = useState('');
   const [conversations, setConversations] = useState<Record<string, { sender: 'them' | 'me'; text: string; time: string }[]>>({
+    ...(chatDeepLink ? { [chatDeepLink]: [] } : {}),
     'backpacker_sam': [
       { sender: 'them', text: 'Hey, are you going to Manali next week?', time: '10:30 AM' },
       { sender: 'me', text: 'Yes! Planning to stay near Solang Valley. How is the weather?', time: '10:32 AM' },
@@ -1720,118 +1611,101 @@ export default function Home() {
     ]
   });
 
-  const fetchAndMapFeed = (cursor: string | null = null) => {
-    const token = localStorage.getItem('travora_token');
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    const url = cursor ? `/api/feed?cursor=${cursor}` : '/api/feed';
-
-    return fetch(url, { headers })
-      .then(res => res.json())
-      .then(result => {
-        const data = result.feed || result.data || result;
-        if (Array.isArray(data)) {
-          const mapped = data.map(post => {
-            let imagesArr: string[] = [];
-            try {
-              if (post.images && post.images.startsWith('[')) {
-                imagesArr = JSON.parse(post.images);
-              } else if (post.images) {
-                imagesArr = post.images.split(',');
-              }
-            } catch (e) {
-              imagesArr = [post.images];
-            }
-
-            let username = post.user?.username || post.username;
-            let avatar = post.user?.avatar || post.avatar;
-            if (!username) {
-              if (post.id === 'post-1') {
-                username = 'wanderlust_jenny';
-                avatar = 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80';
-              } else if (post.id === 'post-2') {
-                username = 'backpacker_sam';
-                avatar = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80';
-              } else {
-                username = 'wanderer_buddy';
-                avatar = '🌟';
-              }
-            }
-
-            const hashtags = (post.caption && post.caption.match(/#[a-zA-Z0-9_]+/g)) || [];
-
-            return {
-              ...post,
-              username,
-              avatar,
-              hashtags,
-              likesCount: post.likes !== undefined ? post.likes : (post.likesCount || 0),
-              images: imagesArr,
-              comments: (post.comments || []).map((c: any) => ({
-                id: c.id,
-                username: c.user || c.username,
-                text: c.text
-              }))
-            };
-          });
-
-          return { mapped, nextCursor: result.nextCursor || null };
-        }
-        return { mapped: [], nextCursor: null };
-      });
+  type ApiFeedPost = {
+    id: string;
+    user: { username: string; avatar: string | null } | null;
+    location: string;
+    images: string[];
+    media?: { url: string; type: 'image' | 'video' }[];
+    caption: string;
+    tags: string[];
+    likes: number;
+    likedByMe: boolean;
+    savedByMe: boolean;
+    promoted?: { cta: string | null; offerId: string | null } | null;
   };
 
-  // Fetch social feed posts on initial load
+  /** Fetches a feed page (no state changes; callers apply the result). */
+  const fetchAndMapFeed = async (cursor: string | null = null) => {
+    const { ok, data } = await apiFetch<{ feed: ApiFeedPost[]; nextCursor: string | null }>(
+      cursor ? `/api/feed?cursor=${encodeURIComponent(cursor)}` : '/api/feed'
+    );
+    if (!ok) return { mapped: [] as Post[], nextCursor: null, raw: [] as ApiFeedPost[] };
+
+    const mapped: Post[] = data.feed.map(post => ({
+      id: post.id,
+      username: post.user?.username ?? 'unknown',
+      avatar: post.user?.avatar || '👤',
+      location: post.location,
+      // Photos and videos in their posted order; videos are listed separately so they get a player.
+      images: post.media?.map(m => m.url) ?? post.images,
+      videos: post.media?.filter(m => m.type === 'video').map(m => m.url) ?? [],
+      caption: post.caption,
+      hashtags: post.tags.map(t => `#${t}`),
+      likesCount: post.likes,
+      promoted: post.promoted ?? null,
+      comments: []
+    }));
+    return { mapped, nextCursor: data.nextCursor, raw: data.feed };
+  };
+
+  /** The server is the source of truth for what the viewer has liked/saved. */
+  const applyViewerFlags = (feed: ApiFeedPost[]) => {
+    setLikedPosts(prev => {
+      const next = new Set(prev);
+      feed.forEach(p => (p.likedByMe ? next.add(p.id) : next.delete(p.id)));
+      return next;
+    });
+    setSavedPosts(prev => {
+      const next = new Set(prev);
+      feed.forEach(p => (p.savedByMe ? next.add(p.id) : next.delete(p.id)));
+      return next;
+    });
+  };
+
+  // Fetch social feed posts once the session is known, and again whenever the active account changes.
+  // (Fetching before auth finishes loaded the same viewer's feed twice; the second copy, past the
+  // promotion frequency cap, could replace the first and drop a post's "Promoted" label.)
   useEffect(() => {
-    fetchAndMapFeed().then(({ mapped, nextCursor }) => {
+    if (loading) return;
+    let cancelled = false;
+    fetchAndMapFeed().then(({ mapped, nextCursor, raw }) => {
+      if (cancelled) return;
+      applyViewerFlags(raw);
       setPosts(mapped);
       setFeedCursor(nextCursor);
-    }).catch(err => console.error("Error loading feed from DB:", err));
-  }, []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, loading]);
+
+  type ApiMessage = { id: string; text: string; senderId: string; createdAt: string };
+  const toChatMessages = (messages: ApiMessage[]) =>
+    messages.map(m => ({
+      sender: (m.senderId === user?.id ? 'me' : 'them') as 'me' | 'them',
+      text: m.text,
+      time: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    }));
 
   // Load message history from backend DB
   useEffect(() => {
     if (!user) return;
     const currentBuddy = activeChatBuddy;
-    fetch(`/api/messages?senderId=${user.username}&receiverId=${currentBuddy}`)
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          const mapped = data.map(m => ({
-            sender: (m.senderId === user.username ? 'me' : 'them') as 'me' | 'them',
-            text: m.text,
-            time: new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }));
-          setConversations(prev => ({
-            ...prev,
-            [currentBuddy]: mapped
-          }));
-        }
-      })
-      .catch(err => console.error("Error loading chat history:", err));
+    apiFetch<{ messages: ApiMessage[] }>(`/api/messages?with=${encodeURIComponent(currentBuddy)}`)
+      .then(({ ok, data }) => {
+        if (ok) setConversations(prev => ({ ...prev, [currentBuddy]: toChatMessages(data.messages) }));
+      });
   }, [activeChatBuddy, user]);
 
   // Load mini chat message history from backend DB
   useEffect(() => {
     if (!user || !miniActiveChatBuddy) return;
     const currentBuddy = miniActiveChatBuddy;
-    fetch(`/api/messages?senderId=${user.username}&receiverId=${currentBuddy}`)
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          const mapped = data.map(m => ({
-            sender: (m.senderId === user.username ? 'me' : 'them') as 'me' | 'them',
-            text: m.text,
-            time: new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }));
-          setConversations(prev => ({
-            ...prev,
-            [currentBuddy]: mapped
-          }));
-        }
-      })
-      .catch(err => console.error("Error loading mini chat history:", err));
+    apiFetch<{ messages: ApiMessage[] }>(`/api/messages?with=${encodeURIComponent(currentBuddy)}`)
+      .then(({ ok, data }) => {
+        if (ok) setConversations(prev => ({ ...prev, [currentBuddy]: toChatMessages(data.messages) }));
+      });
   }, [miniActiveChatBuddy, user]);
 
   // Reels list data & interactions
@@ -1844,7 +1718,7 @@ export default function Home() {
       soundtrack: 'Nomad Vlogs - Original Audio',
       likes: 1205,
       comments: 89,
-      imageGradient: 'linear-gradient(to bottom, #0284c7, #8b5cf6, #ec4899)'
+      imageGradient: 'linear-gradient(to bottom, #0284c7, #ff7a59, #1d6fd1)'
     },
     {
       id: 'reel-2',
@@ -1872,7 +1746,7 @@ export default function Home() {
   // Advanced Interactive states for Reels
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showRefreshToast, setShowRefreshToast] = useState(false);
-  const [followedUsers, setFollowedUsers] = useState<Set<string>>(new Set(['nomad_vlogs']));
+  const [followedUsers, setFollowedUsers] = useState<Set<string>>(new Set());
   const [likedReels, setLikedReels] = useState<Set<string>>(new Set());
   const [savedReels, setSavedReels] = useState<Set<string>>(new Set());
   const [refreshPoolIndex, setRefreshPoolIndex] = useState(0);
@@ -1887,7 +1761,7 @@ export default function Home() {
       soundtrack: 'Travel Guru - Kyoto Lofi Beat',
       likes: 4521,
       comments: 230,
-      imageGradient: 'linear-gradient(to bottom, #fbcfe8, #f472b6, #db2777)'
+      imageGradient: 'linear-gradient(to bottom, #fbcfe8, #5aa2ff, #1659ad)'
     },
     {
       id: 'reel-ref-2',
@@ -1911,6 +1785,10 @@ export default function Home() {
     }
   ];
 
+  // Your own vlogs on the old profile tab: none until that tab moves to real data (it used to
+  // show other people's invented vlogs as if they were yours). Your real posts are at /u/<you>.
+  const profileVlogs: { id: string; username: string; thumbnail: string; title: string; views: string; likes: number }[] = [];
+
   // Toggle user follow status
   const toggleFollowUser = async (username: string) => {
     const isCurrentlyFollowing = followedUsers.has(username);
@@ -1925,19 +1803,19 @@ export default function Home() {
       return next;
     });
 
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      if (token) {
-        await fetch(`/api/follows/${username}`, {
-          method: isCurrentlyFollowing ? 'DELETE' : 'POST',
-          headers
-        });
-      }
-    } catch (err) {
-      console.error("Error toggling follow:", err);
+    const { ok, data } = await apiFetch(`/api/follows/${encodeURIComponent(username)}`, {
+      method: isCurrentlyFollowing ? 'DELETE' : 'POST'
+    });
+    if (!ok) {
+      // Roll back the optimistic toggle.
+      setFollowedUsers(prev => {
+        const next = new Set(prev);
+        if (isCurrentlyFollowing) next.add(username); else next.delete(username);
+        return next;
+      });
+      showToast(data.message || 'Could not update follow. Please try again.');
+    } else if (data.status === 'pending') {
+      showToast(`Follow request sent to @${username}`);
     }
   };
 
@@ -2045,64 +1923,6 @@ export default function Home() {
     { name: 'Amalfi Coast, Italy', count: '18.7k posts', img: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=300&auto=format&fit=crop&q=80', category: 'Cultural' }
   ];
 
-  // Verified Venture listings dataset
-  const travelVentureListings = [
-    {
-      id: 'list-1',
-      name: 'Grand Oceanfront Deluxe Suite',
-      image: 'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=600&auto=format&fit=crop&q=80',
-      price: '$220 - $350 / night',
-      rating: 4.9,
-      reviewsCount: 142,
-      location: 'Nusa Dua, Bali',
-      category: 'Hotel Room',
-      associatedReelId: 'reel-ref-1'
-    },
-    {
-      id: 'list-2',
-      name: 'Forest Canopy Private Villa',
-      image: 'https://images.unsplash.com/photo-1584132967334-10e028bd69f7?w=600&auto=format&fit=crop&q=80',
-      price: '$450 - $780 / night',
-      rating: 4.8,
-      reviewsCount: 89,
-      location: 'Ubud, Bali',
-      category: 'Villa',
-      associatedReelId: 'reel-1'
-    },
-    {
-      id: 'list-3',
-      name: 'Tropical Garden Bungalow',
-      image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600&auto=format&fit=crop&q=80',
-      price: '$120 - $180 / night',
-      rating: 4.6,
-      reviewsCount: 54,
-      location: 'Seminyak, Bali',
-      category: 'Bungalow',
-      associatedReelId: 'reel-ref-2'
-    },
-    {
-      id: 'list-4',
-      name: 'Aurora Glass Cabin',
-      image: 'https://images.unsplash.com/photo-1518602164578-cd007474d88e?w=600&auto=format&fit=crop&q=80',
-      price: '$290 - $480 / night',
-      rating: 4.95,
-      reviewsCount: 104,
-      location: 'Reykjavik, Iceland',
-      category: 'Cabin',
-      associatedReelId: 'reel-2'
-    },
-    {
-      id: 'list-5',
-      name: 'Manali Alpine Retreat',
-      image: 'https://images.unsplash.com/photo-1502082553048-f009c37129b9?w=600&auto=format&fit=crop&q=80',
-      price: '$80 - $150 / night',
-      rating: 4.7,
-      reviewsCount: 76,
-      location: 'Manali, Himachal Pradesh',
-      category: 'Cottage',
-      associatedReelId: 'reel-3'
-    }
-  ];
 
   // Creator state
   const [newPostCaption, setNewPostCaption] = useState('');
@@ -2143,39 +1963,31 @@ export default function Home() {
   const [isHeroHovered, setIsHeroHovered] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showSuggestedModal, setShowSuggestedModal] = useState(false);
-  const [suggestedPeople, setSuggestedPeople] = useState<any[]>([]);
+  const [suggestedPeople, setSuggestedPeople] = useState<SuggestedPerson[]>([]);
 
   // Fetch dynamic user suggestions
   useEffect(() => {
-    const token = localStorage.getItem('travora_token');
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-
-    fetch('/api/user/suggestions', { headers })
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data.suggestions)) {
-          const mapped = data.suggestions.map((u: any) => ({
-            id: u.id,
-            name: u.fullName || u.username,
-            username: u.username,
-            bio: u.bio || 'New to Travora! 👋',
-            avatar: u.avatarUrl || '👤',
-            mutualAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80', // placeholder mutual
-            mutualText: u.mutualFollowers > 0 ? `${u.mutualFollowers} mutual followers` : 'Suggested for you',
-            isOpenToWork: false,
-            verified: u.isVerified,
-            linkedin: false,
-            connected: false
-          }));
-          setSuggestedPeople(mapped);
-        }
-      })
-      .catch(err => console.error("Error loading suggested people:", err));
-  }, []);
+    apiFetch<{ suggestions: { id: string; name: string; username: string; avatar: string | null; isVerified: boolean; role: string; travellerType: string | null }[] }>('/api/user/suggestions')
+      .then(({ ok, data }) => {
+        if (!ok || data.suggestions.length === 0) return;
+        setSuggestedPeople(data.suggestions.map(u => ({
+          id: u.id,
+          name: u.name || u.username,
+          username: u.username,
+          bio: u.role === 'business' ? 'Travel business on Travora' : u.travellerType === 'vlogger' ? 'Travel creator' : 'New to Travora! 👋',
+          avatar: u.avatar || '👤',
+          mutualAvatar: '',
+          mutualText: 'Suggested for you',
+          isOpenToWork: false,
+          verified: u.isVerified,
+          linkedin: false,
+          connected: false
+        })));
+      });
+  }, [user?.id]);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [liveUpticks, setLiveUpticks] = useState<Record<number, number>>({});
-  const [categoryMoodColor, setCategoryMoodColor] = useState('rgba(139, 92, 246, 0.15)'); // default violet glow
+  const [categoryMoodColor, setCategoryMoodColor] = useState('rgba(255, 122, 89, 0.15)'); // default violet glow
   const [typedPlaceholderIndex, setTypedPlaceholderIndex] = useState(0);
   const [typedText, setTypedText] = useState('');
 
@@ -2194,16 +2006,14 @@ export default function Home() {
   const [isLoadingFeed, setIsLoadingFeed] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [visiblePostsCount, setVisiblePostsCount] = useState(2);
-  const [viewCounts, setViewCounts] = useState<Record<string, number>>({});
-  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
 
-  const showToast = (message: string) => {
-    const id = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  function showToast(message: string) {
+    const id = `toast-${++toastSeq}`;
     setToasts(prev => [...prev, { id, message }]);
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
     }, 2800);
-  };
+  }
 
   const handleFeedCarouselLeft = (postId: string, maxLen: number) => {
     setPostCarouselIndices(prev => {
@@ -2238,82 +2048,7 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Live feed count-up effect
-  useEffect(() => {
-    if (activeTab === 'home') {
-      vlogs.forEach((v) => {
-        let targetViews = parseFloat(v.views.replace('K views', '')) * 1000 || 42800;
-        let targetLikes = v.likes || 1254;
 
-        let viewsStart = Math.floor(targetViews * 0.75);
-        let likesStart = Math.floor(targetLikes * 0.75);
-
-        setViewCounts(prev => ({ ...prev, [v.id]: viewsStart }));
-        setLikeCounts(prev => ({ ...prev, [v.id]: likesStart }));
-
-        let vStep = Math.ceil((targetViews - viewsStart) / 10);
-        let lStep = Math.ceil((targetLikes - likesStart) / 10);
-
-        let count = 0;
-        let interval = setInterval(() => {
-          count++;
-          setViewCounts(prev => {
-            const cur = prev[v.id] || viewsStart;
-            if (cur >= targetViews || count >= 10) {
-              clearInterval(interval);
-              return { ...prev, [v.id]: targetViews };
-            }
-            return { ...prev, [v.id]: cur + vStep };
-          });
-          setLikeCounts(prev => {
-            const cur = prev[v.id] || likesStart;
-            if (cur >= targetLikes || count >= 10) {
-              return { ...prev, [v.id]: targetLikes };
-            }
-            return { ...prev, [v.id]: cur + lStep };
-          });
-        }, 60);
-      });
-    }
-  }, [activeTab]);
-
-  // Simulated stats tick updates for live stream dashboard
-  useEffect(() => {
-    if (activeTab !== 'live-dashboard') return;
-
-    // Set initial values
-    setDashboardViewers(840);
-    setDashboardLikes(1220);
-    setDashboardChatRate(12);
-
-    const interval = setInterval(() => {
-      setDashboardViewers(prev => {
-        const delta = Math.floor(Math.random() * 11) - 5; // ±5
-        return Math.max(10, prev + delta);
-      });
-      setDashboardLikes(prev => {
-        const delta = Math.floor(Math.random() * 8) + 2; // +2 to +9
-        return prev + delta;
-      });
-      setDashboardChatRate(prev => {
-        const delta = Math.floor(Math.random() * 5) - 2; // ±2
-        return Math.max(1, prev + delta);
-      });
-    }, 3000);
-
-    return () => clearInterval(interval);
-  }, [activeTab]);
-
-  // Handle stream state connecting -> live transition
-  useEffect(() => {
-    if (streamStatus === 'connecting') {
-      const timer = setTimeout(() => {
-        setStreamStatus('live');
-        showToast('Live stream successfully established! 🚀');
-      }, 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [streamStatus]);
 
   // --- DESTINATION DISCOVERY REDESIGN HELPERS & EFFECTS ---
   const heroDestinations = [
@@ -2327,9 +2062,8 @@ export default function Home() {
   const playUISound = (type: 'tap' | 'open' | 'click' | 'hover') => {
     if (!soundEnabled) return;
     try {
-      const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      const ctx = createAudioContext();
+      if (!ctx) return;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.connect(gain);
@@ -2467,10 +2201,9 @@ export default function Home() {
     { id: 'lib-6', url: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=300&auto=format&fit=crop&q=80', name: 'manali_valley.jpg', size: '1.1 MB', dimensions: '1200x900' }
   ]);
 
-  const [postImages, setPostImages] = useState<string[]>([
-    'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=600&auto=format&fit=crop&q=80'
-  ]);
+  const [postImages, setPostImages] = useState<string[]>([]);
+  // URL → media type for files uploaded in this session (only these can be published).
+  const [uploadedMediaTypes, setUploadedMediaTypes] = useState<Record<string, 'image' | 'video'>>({});
 
   // Comment input state dictionary
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
@@ -2482,7 +2215,7 @@ export default function Home() {
   const [isDragOver, setIsDragOver] = useState(false);
   const [publishStatus, setPublishStatus] = useState<'idle' | 'loading' | 'success'>('idle');
   const [previewPulse, setPreviewPulse] = useState(false);
-  const [likeParticles, setLikeParticles] = useState<{ id: number; x: number; y: number }[]>([]);
+  const [likeParticles, setLikeParticles] = useState<{ id: number; x: number; y: number; distance: number }[]>([]);
 
   const goToStep = (step: 1 | 2 | 3 | 4) => {
     setIsStepChanging(true);
@@ -2492,12 +2225,18 @@ export default function Home() {
     }, 220);
   };
 
-  useEffect(() => {
-    if (activeTab !== 'create') return;
+  // Pulse the live preview whenever the draft changes on the create screen.
+  const previewSignature = JSON.stringify([postTitle, newPostLocation, newPostCaption, postImages]);
+  const [pulsedFor, setPulsedFor] = useState(previewSignature);
+  if (activeTab === 'create' && previewSignature !== pulsedFor) {
+    setPulsedFor(previewSignature);
     setPreviewPulse(true);
+  }
+  useEffect(() => {
+    if (!previewPulse) return;
     const timer = setTimeout(() => setPreviewPulse(false), 650);
     return () => clearTimeout(timer);
-  }, [postTitle, newPostLocation, newPostCaption, postImages, activeTab]);
+  }, [previewPulse]);
 
   const triggerDoubleTapParticles = (e: React.MouseEvent) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -2507,16 +2246,24 @@ export default function Home() {
       id: Date.now() + i,
       x,
       y,
+      distance: randomBetween(45, 60),
     }));
     setLikeParticles(newParticles);
     setTimeout(() => setLikeParticles([]), 700);
   };
 
+  // Each newly shown story starts its progress bar from zero.
+  const storyProgressKey = `${showStoryViewer}|${activeStoryIndex}`;
+  const [progressFor, setProgressFor] = useState(storyProgressKey);
+  if (storyProgressKey !== progressFor) {
+    setProgressFor(storyProgressKey);
+    setStoryProgress(0);
+  }
+
   // Story progression effect
   useEffect(() => {
     let interval: NodeJS.Timeout;
     if (showStoryViewer) {
-      setStoryProgress(0);
       interval = setInterval(() => {
         setStoryProgress((prev) => {
           if (prev >= 100) {
@@ -2557,16 +2304,8 @@ export default function Home() {
     const messageText = miniChatInput.trim();
     setMiniChatInput('');
 
-    // Save user message to database
-    fetch('/api/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        senderId: user?.username || 'me',
-        receiverId: miniActiveChatBuddy,
-        text: messageText
-      })
-    }).catch(err => console.error("Error saving mini message:", err));
+    // Save user message to database (the server records the logged-in user as sender)
+    apiFetch('/api/messages', { method: 'POST', json: { receiverUsername: miniActiveChatBuddy, text: messageText } });
 
     // Buddy Auto response
     const currentBuddy = miniActiveChatBuddy;
@@ -2598,21 +2337,11 @@ export default function Home() {
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
+      // Demo-only reply for the sample buddies; never persisted.
       setConversations((prev) => ({
         ...prev,
         [currentBuddy]: [...(prev[currentBuddy] || []), replyMsg]
       }));
-
-      // Save buddy auto-response to database
-      fetch('/api/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          senderId: currentBuddy,
-          receiverId: user?.username || 'me',
-          text: randomResponse
-        })
-      }).catch(err => console.error("Error saving mini buddy response:", err));
     }, 1200);
   };
 
@@ -2633,16 +2362,8 @@ export default function Home() {
     const messageText = chatInput.trim();
     setChatInput('');
 
-    // Save message to database
-    fetch('/api/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        senderId: user?.username || 'me',
-        receiverId: activeChatBuddy,
-        text: messageText
-      })
-    }).catch(err => console.error("Error saving message:", err));
+    // Save message to database (the server records the logged-in user as sender)
+    apiFetch('/api/messages', { method: 'POST', json: { receiverUsername: activeChatBuddy, text: messageText } });
 
     // Buddy Auto response
     setTimeout(() => {
@@ -2664,7 +2385,9 @@ export default function Home() {
         ]
       };
 
-      const buddyResponses = responses[activeChatBuddy] || ['Nice! Let me know.'];
+      // Only the built-in sample contacts reply automatically; real people reply themselves.
+      const buddyResponses = responses[activeChatBuddy];
+      if (!buddyResponses) return;
       const randomResponse = buddyResponses[Math.floor(Math.random() * buddyResponses.length)];
 
       const replyMsg = {
@@ -2673,89 +2396,11 @@ export default function Home() {
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
+      // Demo-only reply for the sample buddies; never persisted.
       setConversations((prev) => ({
         ...prev,
         [activeChatBuddy]: [...(prev[activeChatBuddy] || []), replyMsg]
       }));
-
-      // Save buddy auto-response to database
-      fetch('/api/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          senderId: activeChatBuddy,
-          receiverId: user?.username || 'me',
-          text: randomResponse
-        })
-      }).catch(err => console.error("Error saving buddy response:", err));
-    }, 1200);
-  };
-
-  // AI Chatbot Handler
-  const handleSendAiMessage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!aiInput.trim()) return;
-
-    const userText = aiInput.trim();
-    const newUserMsg = { sender: 'user' as const, text: userText };
-    setAiChatMessages((prev) => [...prev, newUserMsg]);
-    setAiInput('');
-    setAiTyping(true);
-
-    // AI Responses
-    setTimeout(() => {
-      let aiText = '';
-      let listingId: string | undefined = undefined;
-      const textLower = userText.toLowerCase();
-
-      if (textLower.includes('itinerary') || textLower.includes('plan')) {
-        aiText = '🗺️ **Recommended 3-Day Travel Itinerary:**\n\n**Day 1: Cultural Sightseeing**\n- Morning: Historical walk around town.\n- Afternoon: Local marketplace food tour.\n- Evening: Catch a sunset at the mountain terrace.\n\n**Day 2: Wilderness Trail**\n- Morning: Trek towards waterfalls or cliffs.\n- Afternoon: Refresh at a lake picnic.\n- Evening: Fireside dinner under the stars.\n\n**Day 3: Connect & Chill**\n- Morning: Cozy local cafes.\n- Afternoon: Social group tour with local Travora buddies!';
-      } else if (textLower.includes('hotel') || textLower.includes('stay') || textLower.includes('book') || textLower.includes('villa') || textLower.includes('resort') || textLower.includes('accommodation') || textLower.includes('room')) {
-        aiText = '🏨 I found a verified property matching your style that you can book directly in this chat! It offers a signature gradient discount for Travora travelers:';
-        if (textLower.includes('manali')) {
-          listingId = 'list-5';
-        } else if (textLower.includes('iceland') || textLower.includes('reykjavik')) {
-          listingId = 'list-4';
-        } else if (textLower.includes('seminyak')) {
-          listingId = 'list-3';
-        } else {
-          listingId = 'list-2'; // Ubud Bali Forest Canopy Private Villa
-        }
-      } else if (textLower.includes('bali') || textLower.includes('ubud')) {
-        aiText = '🌴 **Bali Travel Tips:**\n- **Places:** Tegallalang rice fields, Kanto Lampo waterfall.\n- **Stay Offer:** Forest Canopy Private Villa in Ubud is bookable directly! Ask me about stays in Bali.\n- **Buddy Connect:** Connect with @wanderlust_jenny who is active in Ubud right now!';
-        listingId = 'list-2';
-      } else if (textLower.includes('manali') || textLower.includes('himachal')) {
-        aiText = '🏔️ **Manali Guide:**\n- **Must See:** Jogini Falls, Solang Valley.\n- **Stay Offer:** Manali Alpine Retreat is bookable directly! Ask me to book stays in Manali.\n- **Local Buddy:** @backpacker_sam is active nearby!';
-        listingId = 'list-5';
-      } else if (textLower.includes('goa') || textLower.includes('seminyak')) {
-        aiText = '🌊 **Goa & Seminyak Guide:**\n- **Beaches:** Palolem or Arambol.\n- **Stay Offer:** Tropical Garden Bungalow is bookable directly! Ask me to find stays in Seminyak.\n- **Vibe:** Sunset beach cafes are a must!';
-        listingId = 'list-3';
-      } else if (textLower.includes('iceland') || textLower.includes('reykjavik')) {
-        aiText = '❄️ **Reykjavik Guide:**\n- **Must See:** Blue Lagoon, Northern Lights.\n- **Stay Offer:** Aurora Glass Cabin is bookable directly! Ask me to find stays in Reykjavik.\n- **Vibe:** Glacier hikes and waterfalls!';
-        listingId = 'list-4';
-      } else {
-        aiText = '✈️ That sounds like a wonderful adventure! If you would like to book a stay, just ask me to "show hotels" or "find a villa" to browse verified Ventures in our marketplace.\n\nLet me know if you need specific packing lists, weather forecasts, or hotel recommendations!';
-      }
-
-      let destination: string | undefined = undefined;
-      if (textLower.includes('bali') || textLower.includes('ubud')) {
-        destination = 'Bali';
-      } else if (textLower.includes('manali')) {
-        destination = 'Manali';
-      } else if (textLower.includes('goa') || textLower.includes('seminyak')) {
-        destination = 'Seminyak';
-      } else if (textLower.includes('iceland') || textLower.includes('reykjavik')) {
-        destination = 'Reykjavik';
-      } else if (textLower.includes('paris')) {
-        destination = 'Paris';
-      } else if (textLower.includes('amalfi')) {
-        destination = 'Amalfi';
-      } else if (textLower.includes('plan') || textLower.includes('trip') || textLower.includes('itinerary')) {
-        destination = 'Bali';
-      }
-
-      setAiChatMessages((prev) => [...prev, { sender: 'ai' as const, text: aiText, listingId, destination }]);
-      setAiTyping(false);
     }, 1200);
   };
 
@@ -2784,46 +2429,36 @@ export default function Home() {
       );
     }
 
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      await fetch(`/api/posts/${id}/like`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ increment: !isCurrentlyLiked })
+    const { ok, data } = await apiFetch<{ likes: number }>(`/api/posts/${id}/like`, { method: isCurrentlyLiked ? 'DELETE' : 'POST' });
+    if (ok) {
+      setPosts((currentPosts) => currentPosts.map((p) => (p.id === id ? { ...p, likesCount: data.likes } : p)));
+    } else {
+      // Roll back the optimistic update.
+      setLikedPosts((prev) => {
+        const next = new Set(prev);
+        if (isCurrentlyLiked) next.add(id); else next.delete(id);
+        return next;
       });
-    } catch (err) {
-      console.error("Error toggling like on post:", err);
+      setPosts((currentPosts) =>
+        currentPosts.map((p) => (p.id === id ? { ...p, likesCount: Math.max(0, p.likesCount + (isCurrentlyLiked ? 1 : -1)) } : p))
+      );
+      showToast(data.message || 'Could not update like.');
     }
   };
 
   // Save Toggle
   const toggleSave = async (id: string) => {
-    setSavedPosts((prev) => {
+    const wasSaved = savedPosts.has(id);
+    const flip = () => setSavedPosts((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id); else next.add(id);
       return next;
     });
-
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      if (token) {
-        await fetch(`/api/posts/${id}/save`, {
-          method: 'POST',
-          headers
-        });
-      }
-    } catch (err) {
-      console.error("Error toggling save on post:", err);
+    flip();
+    const { ok, data } = await apiFetch(`/api/posts/${id}/save`, { method: wasSaved ? 'DELETE' : 'POST' });
+    if (!ok) {
+      flip();
+      showToast(data.message || 'Could not update saved posts.');
     }
   };
 
@@ -2832,117 +2467,67 @@ export default function Home() {
     const text = commentInputs[postId]?.trim();
     if (!text) return;
 
-    const userDisplayName = user?.username || 'travel_buddy';
     setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
 
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      const res = await fetch(`/api/posts/${postId}/comments`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          user: userDisplayName,
-          text,
-          avatarColor: 'linear-gradient(135deg, #a855f7 0%, #6366f1 100%)'
-        })
-      });
-      
-      let data = null;
-      const contentType = res.headers.get("content-type");
-      if (contentType && contentType.includes("application/json")) {
-        data = await res.json();
-      }
-
-      if (data && data.success && data.comment) {
-        setPosts((prevPosts) =>
-          prevPosts.map((p) => {
-            if (p.id === postId) {
-              return {
-                ...p,
-                comments: [
-                  ...p.comments,
-                  { id: data.comment.id, username: data.comment.user, text: data.comment.text }
-                ]
-              };
-            }
-            return p;
-          })
-        );
-      } else {
-        // Fallback local append
-        setPosts((prevPosts) =>
-          prevPosts.map((p) => {
-            if (p.id === postId) {
-              return {
-                ...p,
-                comments: [
-                  ...p.comments,
-                  { id: `c-${Date.now()}`, username: userDisplayName, text }
-                ]
-              };
-            }
-            return p;
-          })
-        );
-      }
-    } catch (err) {
-      console.error("Error adding comment to post:", err);
+    const { ok, data } = await apiFetch<{ comment: { id: string; text: string; user: { username: string } | null } }>(
+      `/api/posts/${postId}/comments`,
+      { method: 'POST', json: { text } }
+    );
+    if (!ok) {
+      // Keep what they typed so nothing is lost.
+      setCommentInputs((prev) => ({ ...prev, [postId]: text }));
+      showToast(data.message || 'Could not post your comment.');
+      return;
     }
+    setPosts((prevPosts) =>
+      prevPosts.map((p) =>
+        p.id === postId
+          ? { ...p, comments: [...p.comments, { id: data.comment.id, username: data.comment.user?.username ?? user?.username ?? '', text: data.comment.text }] }
+          : p
+      )
+    );
   };
 
   // Create custom post handler
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    setPublishStatus('loading');
-
-    const primaryImage = postImages.length > 0 ? postImages[0] : 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600&auto=format&fit=crop&q=80';
-    const imagesToSave = postImages.length > 0 ? postImages : [primaryImage];
-    const loc = stripEmojis(newPostLocation.trim()) || 'Travel Heaven';
-
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token && token !== 'null' && token !== 'undefined') headers['Authorization'] = `Bearer ${token}`;
-
-      const res = await fetch('/api/posts', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          caption: newPostCaption.trim(),
-          images: JSON.stringify(imagesToSave),
-          location: loc
-        })
-      });
-      const data = await res.json();
-      if (data.success && data.post) {
-        const mappedPost = {
-          id: data.post.id,
-          username: user?.username || 'me',
-          avatar: user?.avatarUrl || '🌟',
-          location: data.post.location,
-          images: imagesToSave,
-          caption: data.post.caption,
-          hashtags: (data.post.caption.match(/#[a-zA-Z0-9_]+/g) || ['#travora', '#explore', '#wanderlust']) as string[],
-          likesCount: 0,
-          comments: []
-        };
-        setPosts((prev) => [mappedPost, ...prev]);
-        setPublishStatus('success');
-      } else {
-        setPublishStatus('idle');
-        showToast('Failed to publish post to backend. ❌');
-        return;
-      }
-    } catch (err) {
-      console.error("Error creating post:", err);
-      setPublishStatus('idle');
-      showToast('Error publishing post. ❌');
+    // Only media uploaded through Travora (validated, EXIF-stripped) can be posted.
+    const media = postImages
+      .filter((url) => uploadedMediaTypes[url])
+      .map((url) => ({ url, type: uploadedMediaTypes[url] }));
+    if (media.length === 0) {
+      showToast('Upload at least one photo or video to publish.');
       return;
     }
+
+    setPublishStatus('loading');
+    const { ok, data } = await apiFetch<{ post: ApiFeedPost }>('/api/posts', {
+      method: 'POST',
+      json: {
+        caption: newPostCaption.trim(),
+        location: stripEmojis(newPostLocation.trim()) || undefined,
+        media
+      }
+    });
+    if (!ok) {
+      setPublishStatus('idle');
+      showToast(data.message || 'Could not publish your post.');
+      return;
+    }
+    setPosts((prev) => [{
+      id: data.post.id,
+      username: user?.username || 'me',
+      avatar: user?.avatarUrl || '🌟',
+      location: data.post.location,
+      images: data.post.media?.map(m => m.url) ?? data.post.images,
+      videos: data.post.media?.filter(m => m.type === 'video').map(m => m.url) ?? [],
+      caption: data.post.caption,
+      hashtags: data.post.tags.map((t) => `#${t}`),
+      likesCount: 0,
+      comments: []
+    }, ...prev]);
+    setPublishStatus('success');
 
     setTimeout(() => {
       setPublishStatus('idle');
@@ -2951,11 +2536,9 @@ export default function Home() {
       setNewPostCaption('');
       setNewPostLocation('');
       setPostTitle('');
-      setTaggedFriends(['@wanderlust.jenny', '@markstravels']);
+      setTaggedFriends([]);
       setSelectedCategories(['Adventure']);
-      setPostImages([
-        'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600&auto=format&fit=crop&q=80'
-      ]);
+      setPostImages([]);
 
       showToast('Post published successfully! ✨');
       setActiveTab('home');
@@ -2967,46 +2550,24 @@ export default function Home() {
   const handleMediaUpload = async (files: File[]) => {
     if (files.length === 0) return;
 
-    // Create FormData with files
-    const formData = new FormData();
-    files.forEach(file => {
-      formData.append('media', file);
-    });
-
-    try {
-      const token = localStorage.getItem('travora_token');
-      const headers: Record<string, string> = {};
-      if (token && token !== 'null' && token !== 'undefined') headers['Authorization'] = `Bearer ${token}`;
-
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers,
-        body: formData
-      });
-
-      const data = await res.json();
-
-      if (res.ok && data.success && data.files) {
-        data.files.forEach((uploadedFile: any) => {
-          const newItem = {
-            id: `lib-${Date.now()}-${Math.random()}`,
-            url: uploadedFile.url,
-            name: uploadedFile.originalName,
-            size: `${(uploadedFile.size / (1024 * 1024)).toFixed(1)} MB`,
-            dimensions: 'Original'
-          };
-          setMediaLibrary(prev => [newItem, ...prev]);
-          setPostImages(prev => [...prev, uploadedFile.url]);
-        });
-        showToast('Media uploaded successfully! ✨');
-      } else {
-        console.error('Upload Error Response:', data);
-        showToast(`Upload failed: ${data.error || 'Unknown error'}`);
-      }
-    } catch (err: any) {
-      console.error('Failed to upload media:', err);
-      showToast(`Upload failed: ${err.message || 'Network error'}`);
+    showToast('Uploading…');
+    const result = await uploadMedia(files);
+    if (!result.ok) {
+      showToast(result.message);
+      return;
     }
+    result.media.forEach((uploaded, i) => {
+      setMediaLibrary(prev => [{
+        id: `lib-${Date.now()}-${i}`,
+        url: uploaded.url,
+        name: files[i]?.name ?? 'Upload',
+        size: `${(uploaded.size / (1024 * 1024)).toFixed(1)} MB`,
+        dimensions: uploaded.width && uploaded.height ? `${uploaded.width}×${uploaded.height}` : 'Original'
+      }, ...prev]);
+      setPostImages(prev => [...prev, uploaded.url]);
+    });
+    setUploadedMediaTypes(prev => ({ ...prev, ...Object.fromEntries(result.media.map(m => [m.url, m.type])) }));
+    showToast('Media uploaded successfully! ✨');
   };
 
   const toggleMediaSelection = (url: string) => {
@@ -3057,21 +2618,21 @@ export default function Home() {
   // --- PROFILE DASHBOARD REDESIGN STATES ---
   const [profileTab, setProfileTab] = useState<'posts' | 'saved' | 'milestones' | 'trail'>('posts');
   const [selectedHighlight, setSelectedHighlight] = useState<string | null>(null);
-  const [selectedMilestone, setSelectedMilestone] = useState<any>(null);
+  const [selectedMilestone, setSelectedMilestone] = useState<(typeof milestones)[number] | null>(null);
   const [editFullName, setEditFullName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editBio, setEditBio] = useState('Exploring the globe one country at a time | Mountain climber & Coffee lover | Vlogging my journeys.');
   const [editWebsite, setEditWebsite] = useState('travora.com/shashank');
 
-  // Sync user details to edit inputs when user is loaded
-  useEffect(() => {
-    if (user) {
-      setEditFullName(user.fullName || '');
-      setEditUsername(user.username || '');
-      setEditEmail(user.email || '');
-    }
-  }, [user]);
+  // Refill the edit inputs when the signed-in account loads or changes.
+  const [editFormUserId, setEditFormUserId] = useState<string | undefined>(undefined);
+  if (user && user.id !== editFormUserId) {
+    setEditFormUserId(user.id);
+    setEditFullName(user.fullName || '');
+    setEditUsername(user.username || '');
+    setEditEmail(user.email || '');
+  }
 
   // Mock User Posts dataset (Polaroid travel postcards)
   const [userPosts, setUserPosts] = useState([
@@ -3189,16 +2750,16 @@ export default function Home() {
     { id: 'ms-1', title: 'First Flight', desc: 'Booked and took first flight to a new destination.', unlocked: true, date: 'March 14, 2025', points: 100, badgeColor: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', rarity: 'common', rarityPercent: '85%', statValue: '1 flight' },
     { id: 'ms-2', title: 'Mountain Conqueror', desc: 'Ascended above 4,000m altitude in Leh pass.', unlocked: true, date: 'May 20, 2025', points: 250, badgeColor: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)', rarity: 'epic', rarityPercent: '18%', statValue: '4,200m alt' },
     { id: 'ms-3', title: 'Tropical Nomad', desc: 'Vlogged live in Ubud cafes and beach settings.', unlocked: true, date: 'June 02, 2025', points: 200, badgeColor: 'linear-gradient(135deg, #10b981 0%, #047857 100%)', rarity: 'rare', rarityPercent: '45%', statValue: '3 cafes' },
-    { id: 'ms-4', title: 'Globetrotter Pro', desc: 'Visit 5 or more countries around the world.', unlocked: false, progress: '3/5', points: 500, badgeColor: 'linear-gradient(135deg, #a855f7 0%, #7e22ce 100%)', rarity: 'legendary', rarityPercent: '4%', statValue: '3/5 countries' },
+    { id: 'ms-4', title: 'Globetrotter Pro', desc: 'Visit 5 or more countries around the world.', unlocked: false, progress: '3/5', points: 500, badgeColor: 'linear-gradient(135deg, #ff7a59 0%, #7e22ce 100%)', rarity: 'legendary', rarityPercent: '4%', statValue: '3/5 countries' },
     { id: 'ms-5', title: 'Storyteller Master', desc: 'Uploaded 5 or more vlogs or posts to Travora.', unlocked: true, date: 'June 28, 2026', points: 300, badgeColor: 'linear-gradient(135deg, #f43f5e 0%, #be123c 100%)', rarity: 'legendary', rarityPercent: '9%', statValue: '7 posts' },
     { id: 'ms-6', title: 'Passport Stamped', desc: 'Completed your first international trip.', unlocked: true, date: 'June 29, 2026', points: 150, badgeColor: 'linear-gradient(135deg, #06b6d4 0%, #0891b2 100%)', rarity: 'common', rarityPercent: '72%', statValue: '1 stamp' },
     { id: 'ms-7', title: 'Night Owl Explorer', desc: 'Checked in at a destination after midnight local time.', unlocked: true, date: 'June 30, 2026', points: 180, badgeColor: 'linear-gradient(135deg, #475569 0%, #1e293b 100%)', rarity: 'common', rarityPercent: '61%', statValue: '01:24 AM' },
-    { id: 'ms-8', title: 'Local Favorite', desc: 'Had a post liked by 50+ people from the destination country.', unlocked: false, progress: '38/50', points: 350, badgeColor: 'linear-gradient(135deg, #f43f5e 0%, #d946ef 100%)', rarity: 'epic', rarityPercent: '12%', statValue: '38/50 likes' },
+    { id: 'ms-8', title: 'Local Favorite', desc: 'Had a post liked by 50+ people from the destination country.', unlocked: false, progress: '38/50', points: 350, badgeColor: 'linear-gradient(135deg, #f43f5e 0%, #ff7a59 100%)', rarity: 'epic', rarityPercent: '12%', statValue: '38/50 likes' },
     { id: 'ms-9', title: 'Streak Keeper', desc: 'Posted travel content for 7 consecutive days.', unlocked: false, progress: '5/7', points: 400, badgeColor: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)', rarity: 'epic', rarityPercent: '8%', statValue: '5/7 days' },
     { id: 'ms-10', title: 'Hidden Gem Hunter', desc: 'Tagged a location with fewer than 100 prior check-ins.', unlocked: false, progress: '0/1', points: 600, badgeColor: 'linear-gradient(135deg, #14b8a6 0%, #0f766e 100%)', rarity: 'legendary', rarityPercent: '2%', statValue: '0/1 gems' },
     { id: 'ms-11', title: 'Community Builder', desc: 'Reached 1,000 followers on Travora.', unlocked: true, date: 'July 02, 2026', points: 300, badgeColor: 'linear-gradient(135deg, #84cc16 0%, #4d7c0f 100%)', rarity: 'rare', rarityPercent: '27%', statValue: '1,048 followers' },
-    { id: 'ms-12', title: 'Road Warrior', desc: 'Logged 5,000+ km of travel distance in-app.', unlocked: false, progress: '4200/5000', points: 700, badgeColor: 'linear-gradient(135deg, #6366f1 0%, #4338ca 100%)', rarity: 'legendary', rarityPercent: '3%', statValue: '4,200/5,000 km' },
-    { id: 'ms-13', title: 'Culture Seeker', desc: 'Visited destinations across 3 different continents.', unlocked: false, progress: '2/3', points: 800, badgeColor: 'linear-gradient(135deg, #ec4899 0%, #be123c 100%)', rarity: 'legendary', rarityPercent: '1.5%', statValue: '2/3 continents' }
+    { id: 'ms-12', title: 'Road Warrior', desc: 'Logged 5,000+ km of travel distance in-app.', unlocked: false, progress: '4200/5000', points: 700, badgeColor: 'linear-gradient(135deg, #ff8f6b 0%, #4338ca 100%)', rarity: 'legendary', rarityPercent: '3%', statValue: '4,200/5,000 km' },
+    { id: 'ms-13', title: 'Culture Seeker', desc: 'Visited destinations across 3 different continents.', unlocked: false, progress: '2/3', points: 800, badgeColor: 'linear-gradient(135deg, #1d6fd1 0%, #be123c 100%)', rarity: 'legendary', rarityPercent: '1.5%', statValue: '2/3 continents' }
   ]);
 
   // Crest click click click click click easter egg state
@@ -3224,7 +2785,7 @@ export default function Home() {
   const [soundMuted, setSoundMuted] = useState(false);
 
   // Premium Profile Header States
-  const [profileOwnerUser, setProfileOwnerUser] = useState<any | null>(null);
+  const [profileOwnerUser, setProfileOwnerUser] = useState<ProfileOwner | null>(null);
   const [showCountriesPopover, setShowCountriesPopover] = useState(false);
   const [animatedPosts, setAnimatedPosts] = useState(0);
   const [animatedFollowers, setAnimatedFollowers] = useState(0);
@@ -3233,7 +2794,7 @@ export default function Home() {
   const [animatedBadges, setAnimatedBadges] = useState(0);
   const [unlockingMilestoneId, setUnlockingMilestoneId] = useState<string | null>(null);
   const [celebrationConfetti, setCelebrationConfetti] = useState(false);
-  const [shareBadge, setShareBadge] = useState<any | null>(null);
+  const [shareBadge, setShareBadge] = useState<(typeof milestones)[number] | null>(null);
   const [animatedXP, setAnimatedXP] = useState(0);
   const [animatedBadgesCount, setAnimatedBadgesCount] = useState(0);
   const [activeTimelinePopoverId, setActiveTimelinePopoverId] = useState<string | null>(null);
@@ -3246,9 +2807,8 @@ export default function Home() {
   const playUnlockSound = () => {
     if (soundMuted) return;
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      const ctx = createAudioContext();
+      if (!ctx) return;
       const now = ctx.currentTime;
 
       const playTone = (freq: number, start: number, duration: number, type: OscillatorType = 'sine') => {
@@ -3279,8 +2839,7 @@ export default function Home() {
   // XP Progress & Badges count fill animation on Tab load
   useEffect(() => {
     if (profileTab === 'milestones') {
-      setAnimatedXP(0);
-      setAnimatedBadgesCount(0);
+      // Counts climb from 0; the first tick (35ms) replaces any previous value.
       const targetXP = milestones.reduce((sum, ms) => sum + (ms.unlocked ? ms.points : 0), 0);
       const unlockedCount = milestones.filter(m => m.unlocked).length;
 
@@ -3320,12 +2879,7 @@ export default function Home() {
       const countriesTarget = profileOwnerUser ? parseInt(profileOwnerUser.countriesCount) : 6;
       const badgesTarget = profileOwnerUser ? parseInt(profileOwnerUser.badgesCount) : milestones.filter(m => m.unlocked).length;
 
-      setAnimatedPosts(0);
-      setAnimatedFollowers(0);
-      setAnimatedFollowing(0);
-      setAnimatedCountries(0);
-      setAnimatedBadges(0);
-
+      // Counts climb from 0; the first tick (35ms) replaces any previous value.
       let postsVal = 0;
       let followersVal = 0;
       let followingVal = 0;
@@ -3373,58 +2927,23 @@ export default function Home() {
     }
   }, [activeTab, profileOwnerUser, userPosts, milestones, myFollowersCount]);
 
+  /** Other people's profiles are real pages (/u/<username>) with live data, privacy and badges. */
   const openUserProfile = (username: string) => {
-    // Look up in reels or mock one
-    if (username === (user ? `@${user.username}` : '@travel_buddy')) {
+    const name = username.replace(/^@/, '');
+    if (user && name === user.username) {
       setProfileOwnerUser(null);
-    } else {
-      const reelUser = reels.find(r => r.username === username);
-      if (reelUser) {
-        setProfileOwnerUser({
-          username: reelUser.username,
-          fullName: reelUser.username.slice(1).replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase()),
-          avatarUrl: reelUser.avatar || null,
-          bio: 'Exploring the world one adventure at a time. | Mountain climber & Coffee lover',
-          followersCount: '24800',
-          followingCount: '412',
-          postsCount: '18',
-          countriesCount: '14',
-          badgesCount: '8'
-        });
-      } else {
-        setProfileOwnerUser({
-          username: username,
-          fullName: username.slice(1).replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase()),
-          avatarUrl: null,
-          bio: 'Travel enthusiast. Capturing moments worldwide. | Adventure seeker',
-          followersCount: '5200',
-          followingCount: '280',
-          postsCount: '12',
-          countriesCount: '5',
-          badgesCount: '3'
-        });
-      }
+      setActiveTab('profile');
+      return;
     }
-    setActiveTab('profile');
+    router.push(`/u/${encodeURIComponent(name)}`);
   };
 
 
   // Confetti particles for real-time unlock
-  const [particlesList, setParticlesList] = useState<{ id: number; color: string; x: number; y: number; vx: number; vy: number }[]>([]);
+  // Particles are created where the celebration starts (triggerMockUnlock); this only animates them.
+  const [particlesList, setParticlesList] = useState<ConfettiParticle[]>([]);
   useEffect(() => {
     if (celebrationConfetti) {
-      // Generate confetti particles
-      const colors = ['#f59e0b', '#3b82f6', '#10b981', '#a855f7', '#f43f5e', '#06b6d4'];
-      const newParts = Array.from({ length: 60 }).map((_, i) => ({
-        id: Date.now() + i,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        x: 50 + (Math.random() - 0.5) * 10, // center-ish horizontally
-        y: 40 + (Math.random() - 0.5) * 10, // middle-ish vertically
-        vx: (Math.random() - 0.5) * 12,
-        vy: (Math.random() - 0.8) * 14 - 4
-      }));
-      setParticlesList(newParts);
-
       // Animate particles list down
       const interval = setInterval(() => {
         setParticlesList(prev => prev.map(p => ({
@@ -3516,6 +3035,7 @@ export default function Home() {
       setUnlockingMilestoneId('ms-4');
       setTimeout(() => {
         playUnlockSound();
+        setParticlesList(makeConfetti());
         setCelebrationConfetti(true);
         setMilestones(prev => prev.map(m => m.id === 'ms-4' ? { ...m, unlocked: true, date: 'July 05, 2026' } : m));
         showToast('Trophy Unlocked: Globetrotter Pro! 🏆');
@@ -3621,11 +3141,18 @@ export default function Home() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Each highlight story starts with an empty timer and waits for its image to load.
+  const storyTimerKey = `${selectedHighlight}|${activeStoryIdx}`;
+  const [storyTimerFor, setStoryTimerFor] = useState(storyTimerKey);
+  if (storyTimerKey !== storyTimerFor) {
+    setStoryTimerFor(storyTimerKey);
+    setStoryTimerProgress(0);
+    setStoryImageLoaded(false);
+  }
+
   // Story Timer Autoplay Progress Bar and Auto-Advance Logic
   useEffect(() => {
     if (selectedHighlight) {
-      setStoryTimerProgress(0);
-      setStoryImageLoaded(false);
       const duration = 5000; // 5 seconds per story
       const intervalTime = 50; // update progress every 50ms
       const step = (intervalTime / duration) * 100;
@@ -3663,30 +3190,6 @@ export default function Home() {
   const [forgotLoading, setForgotLoading] = useState(false);
 
   // Password Validation
-  const checkPassword = (val: string) => {
-    return {
-      length: val.length >= 8,
-      uppercase: /[A-Z]/.test(val),
-      lowercase: /[a-z]/.test(val),
-      number: /[0-9]/.test(val),
-      special: /[^A-Za-z0-9]/.test(val)
-    };
-  };
-  const PasswordChecklist = ({ pwd }: { pwd: string }) => {
-    if (!pwd) return null;
-    const checks = checkPassword(pwd);
-    if (Object.values(checks).every(Boolean)) return null;
-
-    return (
-      <ul style={{ fontSize: '11px', color: 'var(--accent-red)', marginTop: '8px', paddingLeft: '16px', lineHeight: '1.6', fontWeight: 500 }}>
-        {!checks.length && <li>At least 8 characters</li>}
-        {!checks.uppercase && <li>One uppercase letter</li>}
-        {!checks.lowercase && <li>One lowercase letter</li>}
-        {!checks.number && <li>One number</li>}
-        {!checks.special && <li>One special character</li>}
-      </ul>
-    );
-  };
 
   useEffect(() => {
     if (!loading) {
@@ -3697,7 +3200,7 @@ export default function Home() {
           setContentVisible(true);
         }, 800);
         return () => clearTimeout(removalTimeout);
-      }, 1000);
+      }, 1700); // long enough for the logo's ~1.9 s intro to finish before the fade
       return () => clearTimeout(delayTimeout);
     }
   }, [loading]);
@@ -3710,17 +3213,12 @@ export default function Home() {
 
     try {
       if (formMode === 'forgot_password') {
-        const res = await fetch('/api/auth/forgot-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email })
-        });
-        const data = await res.json();
-        if (data.success) {
-          setSuccessMsg(`${data.message} ${data.otp ? '(Simulated Email) Your OTP is: ' + data.otp : ''}`);
+        const res = await forgotPassword(email);
+        if (res.success) {
+          setSuccessMsg(res.message || 'If an account matches, we sent a 6-digit code to its email.');
           setFormMode('verify_otp');
         } else {
-          setErrorMsg(data.error || 'Failed to send OTP');
+          setErrorMsg(res.error || 'Failed to send a reset code');
         }
       } else if (formMode === 'verify_otp') {
         if (password !== confirmPassword) {
@@ -3728,18 +3226,13 @@ export default function Home() {
           setSubmitting(false);
           return;
         }
-        if (password.length < 6) {
-          setErrorMsg('Password must be at least 6 characters');
+        if (!Object.values(checkPassword(password)).every(Boolean)) {
+          setErrorMsg('Please fix the password errors before submitting.');
           setSubmitting(false);
           return;
         }
-        const res = await fetch('/api/auth/reset-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, otp, newPassword: password })
-        });
-        const data = await res.json();
-        if (data.success) {
+        const res = await resetPassword(email, otp, password);
+        if (res.success) {
           setSuccessMsg('Password successfully reset! You can now log in.');
           setFormMode('login');
           setOtp('');
@@ -3748,7 +3241,7 @@ export default function Home() {
           setUsername('');
           setPassword('');
         } else {
-          setErrorMsg(data.error || 'Failed to reset password');
+          setErrorMsg(res.error || 'Failed to reset password');
         }
       } else if (formMode === 'login') {
         const result = await login(identifier, password);
@@ -3767,61 +3260,9 @@ export default function Home() {
         } else {
           setErrorMsg(result.error || 'Invalid credentials');
         }
-      } else {
-        // Sign Up Flow
-        if (!Object.values(checkPassword(password)).every(Boolean)) {
-          setErrorMsg('Please fix the errors before submitting.');
-          setSubmitting(false);
-          return;
-        }
-
-        const signupData: any = {
-          role: userRole,
-          username,
-          email,
-          phone,
-          password,
-          fullName,
-        };
-
-        if (userRole === 'traveller') {
-          signupData.travellerType = isVlogger ? 'vlogger' : 'normal';
-        } else {
-          signupData.businessProfile = {
-            businessType,
-            businessName,
-            registrationNumber,
-            phone,
-            address,
-            websiteUrl: websiteUrl || undefined,
-            bookingModel: bookingModel
-          };
-        }
-
-        const result = await signup(signupData);
-        if (result.success) {
-          localStorage.removeItem('user_view_mode');
-          if (showAddAccount) {
-            setShowAddAccount(false);
-            window.history.replaceState({}, '', '/');
-            await refreshSavedAccounts();
-          }
-          setSuccessMsg(showAddAccount ? 'New account created and added! Switch to it from Switch Accounts.' : 'Account created successfully!');
-          setUsername('');
-          setEmail('');
-          setPassword('');
-          setFullName('');
-          setPhone('');
-          setBusinessName('');
-          setRegistrationNumber('');
-          setAddress('');
-          setWebsiteUrl('');
-        } else {
-          setErrorMsg(result.error || 'Signup failed');
-        }
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'An unexpected error occurred');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'An unexpected error occurred');
     } finally {
       setSubmitting(false);
     }
@@ -3836,10 +3277,6 @@ export default function Home() {
     }
   };
 
-  // Helper arrays for Birthday drop downs
-  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const days = Array.from({ length: 31 }, (_, i) => String(i + 1));
-  const years = Array.from({ length: 80 }, (_, i) => String(2026 - i));
 
   // Forgot Password Handlers
   const handleForgotStep1 = async (e: React.FormEvent) => {
@@ -3849,7 +3286,7 @@ export default function Home() {
     setForgotLoading(false);
     if (res.success) {
       setForgotStep(2);
-      alert('Simulated OTP sent to your email/phone: ' + res.simulatedOtp);
+      setForgotSuccess(res.message || 'If an account matches, we sent a 6-digit code to its email.');
     } else {
       setForgotError(res.error || 'Failed to send OTP');
     }
@@ -3897,14 +3334,13 @@ export default function Home() {
 
     const isSidebarCollapsed = activeTab === 'messages' || showSearchDrawer || showNotificationsDrawer;
     
-    console.log("RENDER CHECK -> streamStatus:", streamStatus, "activeTab:", activeTab, "Should render PiP:", (streamStatus === 'connecting' || streamStatus === 'live') && activeTab !== 'live-dashboard');
 
     return (
       <>
         {showSplash && (
           <div className={`splash-container ${fadeClass}`}>
             <div className="splash-logo-wrapper" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <Logo theme={theme} width={130} showText={true} />
+              <Logo theme={theme} width={150} showText={true} animated />
               <div className="splash-progress-bar">
                 <div className="splash-progress-line" />
               </div>
@@ -4008,7 +3444,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4043,7 +3479,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4078,7 +3514,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4114,7 +3550,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4152,7 +3588,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4186,7 +3622,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4224,7 +3660,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4277,7 +3713,7 @@ export default function Home() {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(236, 72, 153, 0.08)',
+                        background: 'rgba(29, 111, 209, 0.08)',
                         borderRadius: '12px',
                         zIndex: -1
                       }}
@@ -4853,7 +4289,10 @@ export default function Home() {
                                     )}
                                   </div>
                                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                                    <span className="post-card-username">{post.username}</span>
+                                    <button type="button" className="post-card-username" onClick={() => openUserProfile(post.username)} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer' }}>{post.username}</button>
+                                    {post.promoted && (
+                                      <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Promoted</span>
+                                    )}
                                     <span className="post-card-location" onClick={() => setActiveMapPostId(prev => prev === post.id ? null : post.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" /><circle cx="12" cy="10" r="3" /></svg>
                                       {post.location}
@@ -4931,6 +4370,17 @@ export default function Home() {
                                         {!isImgLoaded && (
                                           <div className="skeleton-loader-shimmer" style={{ position: 'absolute', inset: 0 }} />
                                         )}
+                                        {post.videos?.includes(imgUrl) ? (
+                                          <video
+                                            src={imgUrl}
+                                            controls
+                                            playsInline
+                                            preload="metadata"
+                                            aria-label={`Video ${imgIdx + 1} of ${post.images.length}`}
+                                            onLoadedData={() => setLoadedFeedImages(prev => ({ ...prev, [`${post.id}-${imgIdx}`]: true }))}
+                                            style={{ width: '100%', height: '100%', objectFit: 'cover', background: '#000' }}
+                                          />
+                                        ) : (
                                         <img
                                           src={imgUrl}
                                           alt={`post-${imgIdx}`}
@@ -4946,6 +4396,7 @@ export default function Home() {
                                             cursor: 'pointer'
                                           }}
                                         />
+                                        )}
                                       </div>
                                     );
                                   })}
@@ -5029,6 +4480,24 @@ export default function Home() {
                                 </button>
                               </div>
 
+                              {post.promoted && (
+                                <a
+                                  href={`/u/${encodeURIComponent(post.username)}${post.promoted.cta === 'enquire' || post.promoted.cta === 'book' || !post.promoted.cta ? '?action=enquire' : ''}`}
+                                  onClick={() => {
+                                    void fetch(`/api/users/${encodeURIComponent(post.username)}/events`, {
+                                      method: 'POST',
+                                      keepalive: true,
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ type: 'promo_click', detail: post.promoted?.cta ?? 'enquire', postId: post.id }),
+                                    }).catch(() => {});
+                                  }}
+                                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '6px 0', padding: '10px 14px', borderRadius: '12px', background: 'var(--primary)', color: '#ffffff', fontWeight: 700, fontSize: '14px', textDecoration: 'none' }}
+                                >
+                                  {({ enquire: 'Enquire', book: 'Book now', call: 'Call', whatsapp: 'WhatsApp', directions: 'Get directions', website: 'Visit website' } as Record<string, string>)[post.promoted.cta ?? 'enquire'] ?? 'Learn more'}
+                                  <span aria-hidden="true">›</span>
+                                </a>
+                              )}
+
                               {/* Caption */}
                               <div className="post-card-caption-section" style={{ padding: 0, marginTop: '4px' }}>
                                 <span className="post-card-caption-username">{post.username}</span>
@@ -5095,7 +4564,8 @@ export default function Home() {
                                     setIsLoadingMore(false);
                                   }, 800);
                                 } else if (feedCursor) {
-                                  fetchAndMapFeed(feedCursor).then(({ mapped, nextCursor }) => {
+                                  fetchAndMapFeed(feedCursor).then(({ mapped, nextCursor, raw }) => {
+                                    applyViewerFlags(raw);
                                     setPosts(prev => [...prev, ...mapped]);
                                     setFeedCursor(nextCursor);
                                     setIsLoadingMore(false);
@@ -5109,7 +4579,7 @@ export default function Home() {
                               Load More Stories
                             </button>
                           ) : (
-                            <span className="feed-end-message">✨ You've caught up with all travel updates!</span>
+                            <span className="feed-end-message">✨ You&apos;ve caught up with all travel updates!</span>
                           )}
                         </div>
                       </div>
@@ -5143,12 +4613,12 @@ export default function Home() {
                           filter: 'blur(0px)',
                           borderColor: [
                             'rgba(255, 255, 255, 0.08)',
-                            'rgba(139, 92, 246, 0.8)',
+                            'rgba(255, 122, 89, 0.8)',
                             'rgba(255, 255, 255, 0.08)'
                           ],
                           boxShadow: [
                             '0 4px 10px rgba(0,0,0,0.5)',
-                            '0 12px 30px rgba(139, 92, 246, 0.25)',
+                            '0 12px 30px rgba(255, 122, 89, 0.25)',
                             '0 12px 32px rgba(0, 0, 0, 0.6)'
                           ],
                           transition: {
@@ -5271,7 +4741,7 @@ export default function Home() {
                               {user.avatarUrl ? (
                                 <img src={user.avatarUrl} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                               ) : (
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', background: 'linear-gradient(135deg, #f59e0b 0%, #ec4899 100%)', color: 'white', fontWeight: 800, fontSize: '15px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', background: 'linear-gradient(135deg, #f59e0b 0%, #1d6fd1 100%)', color: 'white', fontWeight: 800, fontSize: '15px' }}>
                                   {user.fullName.charAt(0).toUpperCase()}
                                 </div>
                               )}
@@ -5322,21 +4792,23 @@ export default function Home() {
                           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)' }}>{user.username}</span>
+                              {user.role !== 'business' && (
                               <span
                                 style={{
                                   fontSize: '9px',
                                   fontWeight: 800,
                                   color: 'var(--primary)',
-                                  background: 'rgba(236,72,153,0.1)',
+                                  background: 'rgba(29, 111, 209,0.1)',
                                   padding: '1px 5px',
                                   borderRadius: '6px',
-                                  border: '1px solid rgba(236,72,153,0.15)',
+                                  border: '1px solid rgba(29, 111, 209,0.15)',
                                   textTransform: 'uppercase',
                                   letterSpacing: '0.3px'
                                 }}
                               >
                                 Lv. 4
                               </span>
+                              )}
                             </div>
                             <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 500 }}>{user.fullName}</div>
                           </div>
@@ -5496,125 +4968,13 @@ export default function Home() {
                       );
                     })()}
 
-                    {/* Suggestions Header */}
-                    <div className="instagram-suggested-header">
-                      <span>Suggested for you</span>
-                      <button style={{ background: 'none', border: 'none', color: 'var(--text-primary)', fontWeight: 700, cursor: 'pointer' }} onClick={() => { setShowSuggestedModal(true); playUISound('open'); }}>See all</button>
-                    </div>
-
-                    {/* Suggested list */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {[
-                        { username: 'wanderlust_jenny', relation: 'Suggested for you', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80', active: true },
-                        { username: 'backpacker_sam', relation: 'Followed by nomad_vlogs + 2 others', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80', active: false },
-                        { username: 'stay_luxury_bali', relation: 'Suggested Stay partner', avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80', active: true }
-                      ].map((sUser) => {
-                        const isFld = followedUsers.has(sUser.username);
-                        return (
-                          <div key={sUser.username} className="instagram-suggested-user-row">
-                            <div style={{ position: 'relative', width: '32px', height: '32px' }}>
-                              <img src={sUser.avatar} alt="avatar" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-                              <span className={`suggested-presence-indicator ${sUser.active ? 'online' : 'offline'}`}></span>
-                            </div>
-                            <div className="instagram-suggested-user-info">
-                              <span className="instagram-suggested-username">{sUser.username}</span>
-                              <span className="instagram-suggested-relationship">{sUser.relation}</span>
-                            </div>
-                            <FollowButton
-                              isFollowing={isFld}
-                              onToggle={() => {
-                                setFollowedUsers(prev => {
-                                  const next = new Set(prev);
-                                  if (next.has(sUser.username)) {
-                                    next.delete(sUser.username);
-                                    showToast(`Unfollowed @${sUser.username}`);
-                                  } else {
-                                    next.add(sUser.username);
-                                    showToast(`Started following @${sUser.username}`);
-                                  }
-                                  return next;
-                                });
-                              }}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Vlogs Scrollable Feed Section */}
-                    <div className="vlogs-section-header">
-                      <span className="vlogs-section-title">Explore Travel Vlogs</span>
-                      <span className="vlogs-section-badge-pulsing">VLOGS</span>
-                    </div>
-
-                    <div className="vlogs-scroll-container">
-                      {vlogs.map((vlog) => (
-                        <div
-                          key={vlog.id}
-                          className="vlog-feed-card spring-active"
-                          onMouseEnter={() => setHoveredVlogId(vlog.id)}
-                          onMouseLeave={() => setHoveredVlogId(null)}
-                        >
-                          {/* Vlog Header */}
-                          <div className="vlog-card-header">
-                            <div className="vlog-user-info">
-                              <span className="vlog-avatar">
-                                <img src={vlog.avatar} alt={vlog.username} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-                              </span>
-                              <div className="vlog-user-details">
-                                <span className="vlog-username">{vlog.username}</span>
-                                <span className="vlog-location" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" /><circle cx="12" cy="10" r="3" /></svg>
-                                  {vlog.location}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Vlog Thumbnail Media */}
-                          <div className="vlog-media-container" onClick={() => router.push(`/vlog/${vlog.id}`)}>
-                            <img src={vlog.thumbnail} alt={vlog.title} className="vlog-img" />
-                            <div className="vlog-play-overlay">
-                              <div className="vlog-play-button">
-                                <svg width="14" height="14" fill="white" viewBox="0 0 24 24">
-                                  <path d="M8 5v14l11-7z" />
-                                </svg>
-                              </div>
-                            </div>
-                            <span className="vlog-duration-badge">{vlog.duration}</span>
-                            {hoveredVlogId === vlog.id && (
-                              <div className="vlog-playback-progress-bar-container">
-                                <div className="vlog-playback-progress-bar-fill"></div>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Vlog Details */}
-                          <div className="vlog-caption-section">
-                            <p className="vlog-title-text">{vlog.title}</p>
-                            <div className="vlog-metrics-row">
-                              <span className="vlog-views">
-                                {viewCounts[vlog.id] !== undefined ? `${(viewCounts[vlog.id] / 1000).toFixed(1)}K views` : vlog.views}
-                              </span>
-                              <button
-                                className={`vlog-like-btn spring-active ${vlog.liked ? 'liked' : ''}`}
-                                onClick={() => {
-                                  toggleLikeVlog(vlog.id);
-                                  if (!vlog.liked) {
-                                    showToast(`Liked @${vlog.username}'s vlog`);
-                                  }
-                                }}
-                              >
-                                <svg width="12" height="12" fill={vlog.liked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" style={{ marginRight: '4px' }}>
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                                </svg>
-                                {likeCounts[vlog.id] !== undefined ? likeCounts[vlog.id] : vlog.likes}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    {/* Suggested accounts and latest vlogs (real data only) */}
+                    <HomeSidePanel
+                      people={suggestedPeople.map((sp) => ({ username: sp.username, name: sp.name, avatar: sp.avatar, bio: sp.bio }))}
+                      following={followedUsers}
+                      onToggleFollow={toggleFollowUser}
+                      onSeeAll={() => { setShowSuggestedModal(true); playUISound('open'); }}
+                    />
 
                   </div>
 
@@ -5708,63 +5068,7 @@ export default function Home() {
                                   </div>
                                 </div>
 
-                                {/* Venture Product Association Pill */}
-                                {(() => {
-                                  const associatedListing = travelVentureListings.find(l => l.associatedReelId === reel.id);
-                                  if (!associatedListing) return null;
-                                  return (
-                                    <motion.div
-                                      initial={{ opacity: 0, y: 10 }}
-                                      animate={{ opacity: 1, y: 0 }}
-                                      transition={{ delay: 0.3 }}
-                                      onClick={() => setSelectedBookingListing(associatedListing)}
-                                      style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '8px',
-                                        padding: '8px 12px',
-                                        background: 'rgba(255, 255, 255, 0.08)',
-                                        backdropFilter: 'blur(16px)',
-                                        border: '1px solid rgba(255, 255, 255, 0.15)',
-                                        borderRadius: '10px',
-                                        marginTop: '12px',
-                                        cursor: 'pointer',
-                                        transition: 'all 0.2s ease',
-                                        width: 'fit-content',
-                                      }}
-                                      onMouseEnter={(e) => {
-                                        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.14)';
-                                        e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.25)';
-                                        e.currentTarget.style.transform = 'translateY(-1px)';
-                                      }}
-                                      onMouseLeave={(e) => {
-                                        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
-                                        e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)';
-                                        e.currentTarget.style.transform = 'translateY(0)';
-                                      }}
-                                    >
-                                      <div style={{
-                                        width: '24px',
-                                        height: '24px',
-                                        borderRadius: '6px',
-                                        backgroundImage: `url(${associatedListing.image})`,
-                                        backgroundSize: 'cover',
-                                        backgroundPosition: 'center',
-                                      }} />
-                                      <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                        <span style={{ fontSize: '9px', fontWeight: 700, color: '#ec4899', letterSpacing: '0.5px', textTransform: 'uppercase' }}>
-                                          Verified Venture Offer
-                                        </span>
-                                        <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                                          Stay at {associatedListing.name.length > 24 ? associatedListing.name.slice(0, 24) + '...' : associatedListing.name}
-                                        </span>
-                                      </div>
-                                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ marginLeft: '4px', color: 'rgba(255,255,255,0.7)' }}>
-                                        <polyline points="9 18 15 12 9 6"></polyline>
-                                      </svg>
-                                    </motion.div>
-                                  );
-                                })()}
+                                
 
                               </div>
                             </div>
@@ -6164,7 +5468,8 @@ export default function Home() {
                           if (next) {
                             // synthesize visual confirmation tick
                             try {
-                              const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+                              const ctx = createAudioContext();
+                              if (!ctx) return;
                               const osc = ctx.createOscillator();
                               const gain = ctx.createGain();
                               osc.connect(gain);
@@ -6335,7 +5640,7 @@ export default function Home() {
                                       padding: '4px 8px',
                                       fontSize: '10px',
                                       fontWeight: 600,
-                                      background: active ? 'rgba(236,72,153,0.15)' : 'rgba(255,255,255,0.02)',
+                                      background: active ? 'rgba(29, 111, 209,0.15)' : 'rgba(255,255,255,0.02)',
                                       border: active ? '1px solid var(--primary)' : '1px solid rgba(255,255,255,0.04)',
                                       borderRadius: '6px',
                                       color: active ? 'var(--primary)' : 'var(--text-secondary)',
@@ -6447,7 +5752,7 @@ export default function Home() {
                                     display: 'flex',
                                     gap: '12px',
                                     alignItems: 'center',
-                                    background: isSelected ? 'rgba(236,72,153,0.1)' : 'var(--card-bg)',
+                                    background: isSelected ? 'rgba(29, 111, 209,0.1)' : 'var(--card-bg)',
                                     borderColor: isSelected ? 'var(--primary)' : isHovered ? 'rgba(255,255,255,0.15)' : 'var(--card-border)',
                                     borderWidth: '1px',
                                     borderStyle: 'solid',
@@ -6561,7 +5866,7 @@ export default function Home() {
                                     title="Likes"
                                     onClick={(e) => { e.stopPropagation(); playUISound('tap'); }}
                                   >
-                                    <svg width="11" height="11" fill="currentColor" style={{ color: '#ec4899', marginRight: '2px' }} viewBox="0 0 24 24">
+                                    <svg width="11" height="11" fill="currentColor" style={{ color: '#1d6fd1', marginRight: '2px' }} viewBox="0 0 24 24">
                                       <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
                                     </svg>
                                     <span className="stat-count-text">{totalLikes}</span>
@@ -6692,7 +5997,7 @@ export default function Home() {
                       onClick={() => setCreateChoice('post')}
                       style={{ cursor: 'pointer', padding: '32px 24px', borderRadius: '16px', border: '1px solid var(--card-border)', background: 'var(--card-bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', transition: 'all 0.3s ease' }}
                     >
-                      <div className="choice-icon-wrapper" style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(236,72,153,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
+                      <div className="choice-icon-wrapper" style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(29, 111, 209,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
                         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <rect x="3" y="3" width="18" height="18" rx="5" ry="5" />
                           <line x1="12" y1="8" x2="12" y2="16" />
@@ -6709,14 +6014,8 @@ export default function Home() {
                     <div
                       className="creation-choice-card discover-premium-card hover-glow"
                       onClick={() => {
-                        setActiveTab('live-studio');
+                        setActiveTab('live');
                         setCreateChoice('none');
-                        setLiveStep(1);
-                        setLiveTitle('');
-                        setLiveDescription('');
-                        setLiveThumbnail('');
-                        setLiveSource('webcam');
-                        setStreamStatus('connecting');
                       }}
                       style={{ cursor: 'pointer', padding: '32px 24px', borderRadius: '16px', border: '1px solid var(--card-border)', background: 'var(--card-bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', transition: 'all 0.3s ease' }}
                     >
@@ -6727,8 +6026,8 @@ export default function Home() {
                         </svg>
                       </div>
                       <div style={{ textAlign: 'center' }}>
-                        <h3 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '6px', color: 'var(--text-primary)' }}>Go Live Studio</h3>
-                        <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Start a live broadcast or configure an encoder to stream to followers.</p>
+                        <h3 style={{ fontSize: '18px', fontWeight: 700, marginBottom: '6px', color: 'var(--text-primary)' }}>Live (coming soon)</h3>
+                        <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Not available yet. Post a recorded live replay instead.</p>
                       </div>
                     </div>
                   </div>
@@ -6773,7 +6072,7 @@ export default function Home() {
                             className={`stepper-node ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}
                             onClick={() => {
                               if (isCompleted || step.number <= currentStep + 1) {
-                                goToStep(step.number as any);
+                                goToStep(step.number as typeof currentStep);
                               }
                             }}
                           >
@@ -6824,7 +6123,7 @@ export default function Home() {
                               type="file"
                               id="media-upload-input"
                               multiple
-                              accept="image/*"
+                              accept="image/*,video/mp4,video/webm,video/quicktime"
                               style={{ display: 'none' }}
                               onChange={(e) => {
                                 if (e.target.files) {
@@ -7066,7 +6365,7 @@ export default function Home() {
                                     onClick={() => setLocationSuggestionsExpanded(false)}
                                   >
                                     <span className="suggestion-icon">➕</span>
-                                    <span className="suggestion-name">Use custom: "{newPostLocation}"</span>
+                                    <span className="suggestion-name">Use custom: &quot;{newPostLocation}&quot;</span>
                                   </div>
                                 </div>
                               )}
@@ -7085,6 +6384,12 @@ export default function Home() {
                                 value={newPostCaption}
                                 onChange={(e) => setNewPostCaption(e.target.value)}
                                 required
+                              />
+                              <CaptionSuggester
+                                imageUrl={postImages.find((u) => uploadedMediaTypes[u] === 'image') ?? null}
+                                location={newPostLocation}
+                                draft={newPostCaption}
+                                onPick={(text) => setNewPostCaption(text.slice(0, 2200))}
                               />
                             </div>
 
@@ -7262,7 +6567,7 @@ export default function Home() {
                                       name="visibility-selection"
                                       value={option.key}
                                       checked={visibility === option.key}
-                                      onChange={() => setVisibility(option.key as any)}
+                                      onChange={() => setVisibility(option.key as typeof visibility)}
                                       className="sr-only"
                                     />
                                     <span className="radio-indicator"></span>
@@ -7599,7 +6904,7 @@ export default function Home() {
                                 {/* Custom Interactive Particle Burst Overlay */}
                                 {likeParticles.map((p, index) => {
                                   const angle = (index * 45 * Math.PI) / 180;
-                                  const distance = 45 + Math.random() * 15;
+                                  const distance = p.distance;
                                   const tx = Math.cos(angle) * distance;
                                   const ty = Math.sin(angle) * distance;
                                   return (
@@ -7679,7 +6984,7 @@ export default function Home() {
                                   className={`action-btn-preview save-btn ${isPreviewSaved ? 'saved' : ''}`}
                                   onClick={() => setIsPreviewSaved(!isPreviewSaved)}
                                 >
-                                  <svg width="22" height="22" fill={isPreviewSaved ? "#ec4899" : "none"} stroke={isPreviewSaved ? "#ec4899" : "currentColor"} strokeWidth="2" viewBox="0 0 24 24">
+                                  <svg width="22" height="22" fill={isPreviewSaved ? "#1d6fd1" : "none"} stroke={isPreviewSaved ? "#1d6fd1" : "currentColor"} strokeWidth="2" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z" />
                                   </svg>
                                 </button>
@@ -7739,1088 +7044,12 @@ export default function Home() {
                 </div>
               )}
 
-              {/* VIEW 7: LIVE DISCOVERY PAGE */}
+              {/* VIEW 7: LIVE (coming soon; streaming needs a paid media service) */}
               {activeTab === 'live' && (
-                <div className="live-discovery-wrapper animate-fade-in" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-                  <header className="live-discovery-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <h2 className="explore-popular-hero-title" style={{ fontSize: '24px', fontWeight: 800, margin: 0, background: 'linear-gradient(135deg, #f8fafc 0%, #cbd5e1 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>Live Streams</h2>
-                      <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginTop: '4px' }}>Watch your favorite travel creators stream active adventures live.</p>
-                    </div>
-                    <button
-                      className="explore-hero-cta-btn btn-shimmer-sweep"
-                      onClick={() => { setActiveTab('live-studio'); setLiveStep(1); }}
-                      style={{ background: 'var(--brand-gradient)', color: 'white', padding: '10px 18px', borderRadius: '12px', border: 'none', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="12" r="2" fill="currentColor" />
-                        <path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M20.49 3.51a10 10 0 0 1 0 14.14M3.51 17.66a10 10 0 0 1 0-14.14" />
-                      </svg>
-                      Go Live Studio
-                    </button>
-                  </header>
-
-                  {/* Filter/Category chips row */}
-                  <div className="explore-categories-scroll-wrapper" style={{ margin: 0 }}>
-                    <div className="explore-categories-container" ref={liveCategoriesContainerRef}>
-                      <div className="explore-active-indicator" style={activeLiveCategoryStyle}>
-                        <div className="explore-active-indicator-glow" />
-                        <div className="explore-active-indicator-highlight" />
-                        <div className="explore-active-indicator-reflection" />
-                      </div>
-                      {['All', 'IRL', 'Adventure', 'Culture', 'Q&A', 'Behind the Scenes', 'Special Events'].map((cat) => {
-                        const isActive = liveCategory === cat;
-                        return (
-                          <button
-                            key={cat}
-                            className={`explore-category-btn ${isActive ? 'active' : ''} ${scalingActiveLiveBtn === cat ? 'scale-bump' : ''}`}
-                            onClick={() => {
-                              // Play synthesized micro-sound click
-                              playUISound('click');
-                              setHasEverSwitchedLiveCategory(true);
-                              setIsLiveSwitchingCategory(true);
-                              setLiveCategory(cat); // Update active category state instantly for responsive motion feedback
-                              setTimeout(() => {
-                                setLiveGridCategory(cat); // Update content filtering after grid fade-out
-                                setIsLiveSwitchingCategory(false);
-                              }, 220);
-                            }}
-                            onMouseEnter={() => playUISound('hover')}
-                          >
-                            <span className="explore-category-name">{cat}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Control Row: Search bar and Followed Only filter grouped side-by-side on the left */}
-                  <div className="live-filters-control-row" style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: '12px', marginTop: '4px' }}>
-                    {/* Search Bar */}
-                    <div className="search-input-wrapper explore-search-input-wrapper" style={{ margin: 0, flex: 1, maxWidth: '400px', height: '42px', padding: '0 14px', borderRadius: '10px', display: 'flex', alignItems: 'center' }}>
-                      <svg
-                        width="15"
-                        height="15"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="explore-search-svg-icon"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                      </svg>
-                      <input
-                        type="text"
-                        className="comment-input explore-search-field"
-                        placeholder="Search streams or creators..."
-                        value={liveSearchQuery}
-                        onChange={(e) => setLiveSearchQuery(e.target.value)}
-                        style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%', fontSize: '13px', marginLeft: '10px', color: 'var(--text-primary)' }}
-                      />
-                    </div>
-
-                    {/* Right Side: Followed Toggle Button */}
-                    <button
-                      type="button"
-                      className={`explore-category-btn ${showFollowedOnly ? 'active' : ''}`}
-                      onClick={() => setShowFollowedOnly(!showFollowedOnly)}
-                      style={{
-                        padding: '10px 18px',
-                        borderRadius: '10px',
-                        border: '1px solid var(--card-border)',
-                        background: showFollowedOnly ? 'var(--brand-gradient)' : 'var(--card-bg)',
-                        color: 'white',
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.2s ease',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        height: '42px'
-                      }}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill={showFollowedOnly ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                      </svg>
-                      Followed Only
-                    </button>
-                  </div>
-
-                  {/* Stream Cards Grid */}
-                  {activeStreams.filter(s => {
-                    const matchesCategory = liveGridCategory === 'All' || s.category === liveGridCategory;
-                    const matchesSearch = s.title.toLowerCase().includes(liveSearchQuery.toLowerCase()) || s.username.toLowerCase().includes(liveSearchQuery.toLowerCase());
-                    const matchesFollowed = !showFollowedOnly || s.isFollowed;
-                    return matchesCategory && matchesSearch && matchesFollowed;
-                  }).length > 0 ? (
-                    <div
-                      className={`instagram-explore-grid ${isLiveSwitchingCategory ? 'glass-switching' : ''} ${!hasEverSwitchedLiveCategory ? 'no-animate' : ''}`}
-                      style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', gap: '24px 20px' }}
-                    >
-                      {activeStreams
-                        .filter(s => {
-                          const matchesCategory = liveGridCategory === 'All' || s.category === liveGridCategory;
-                          const matchesSearch = s.title.toLowerCase().includes(liveSearchQuery.toLowerCase()) || s.username.toLowerCase().includes(liveSearchQuery.toLowerCase());
-                          const matchesFollowed = !showFollowedOnly || s.isFollowed;
-                          return matchesCategory && matchesSearch && matchesFollowed;
-                        })
-                        .map((stream, idx) => (
-                          <div
-                            key={stream.id}
-                            className="instagram-explore-item-card"
-                            style={{
-                              overflow: 'hidden',
-                              background: 'none',
-                              border: 'none',
-                              aspectRatio: 'auto',
-                              position: 'relative',
-                              transition: 'all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1)',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              flexDirection: 'column'
-                            }}
-                            onMouseEnter={() => {
-                              setActiveStreams(prev => prev.map(s => s.id === stream.id ? { ...s, isHovered: true } : s));
-                            }}
-                            onMouseLeave={() => {
-                              setActiveStreams(prev => prev.map(s => s.id === stream.id ? { ...s, isHovered: false } : s));
-                            }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              console.log("Stream card clicked:", stream);
-                              showToast(`Opening ${stream.username}'s stream...`);
-                              setViewerLiveStream(stream);
-                            }}
-                          >
-                            {/* Thumbnail / Widescreen Preview Area */}
-                            <div style={{
-                              position: 'relative',
-                              width: '100%',
-                              aspectRatio: '16 / 9',
-                              overflow: 'hidden',
-                              borderRadius: '12px',
-                              border: '1px solid rgba(255, 255, 255, 0.08)',
-                              boxShadow: stream.isHovered ? '0 8px 24px rgba(0,0,0,0.5), 0 0 12px rgba(236,72,153,0.15)' : '0 4px 10px rgba(0,0,0,0.2)',
-                              transition: 'all 0.3s ease'
-                            }}>
-                              {stream.isHovered && stream.videoUrl ? (
-                                <video
-                                  src={stream.videoUrl}
-                                  autoPlay
-                                  loop
-                                  muted={stream.isMuted}
-                                  playsInline
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }}
-                                />
-                              ) : (
-                                <img
-                                  src={stream.thumbnail}
-                                  alt={stream.title}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.5s ease', pointerEvents: 'none' }}
-                                />
-                              )}
-
-                              {/* YouTube style LIVE Badge bottom right */}
-                              <div style={{ position: 'absolute', bottom: '10px', right: '10px', backgroundColor: '#ef4444', color: 'white', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px', letterSpacing: '0.5px', boxShadow: '0 2px 8px rgba(0,0,0,0.5)', zIndex: 5 }}>
-                                <span className="live-status-dot-pulse" style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'white', display: 'inline-block' }} />
-                                LIVE
-                              </div>
-
-                              {/* Mute/unmute overlay top right on hover */}
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActiveStreams(prev => prev.map(s => s.id === stream.id ? { ...s, isMuted: !s.isMuted } : s));
-                                  showToast(stream.isMuted ? 'Audio Unmuted' : 'Audio Muted');
-                                }}
-                                style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(0,0,0,0.6)', border: 'none', borderRadius: '50%', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', cursor: 'pointer', opacity: stream.isHovered ? 1 : 0, transition: 'opacity 0.2s ease', zIndex: 10 }}
-                                title={stream.isMuted ? 'Unmute preview' : 'Mute preview'}
-                              >
-                                {stream.isMuted ? (
-                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                                    <line x1="23" y1="9" x2="17" y2="15"></line>
-                                    <line x1="17" y1="9" x2="23" y2="15"></line>
-                                  </svg>
-                                ) : (
-                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                                  </svg>
-                                )}
-                              </button>
-
-                              {/* Simulated moving stream line on hover */}
-                              {stream.isHovered && (
-                                <div style={{ position: 'absolute', bottom: 0, left: 0, height: '3px', background: 'var(--brand-gradient)', width: '100%' }} />
-                              )}
-                            </div>
-
-                            {/* Footer details - YouTube Live style layout */}
-                            <div style={{ padding: '12px 0px 8px', display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                              {/* Avatar on the left */}
-                              <div className="story-ring" style={{ width: '36px', height: '36px', padding: '2px', background: 'var(--brand-gradient)', flexShrink: 0, borderRadius: '50%' }}>
-                                <img src={stream.avatar} alt={stream.username} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--avatar-border-bg)' }} />
-                              </div>
-
-                              {/* Metadata on the right */}
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                {/* Title (2 lines max, bold, ellipsis) */}
-                                <h4 style={{
-                                  fontSize: '14px',
-                                  fontWeight: 700,
-                                  color: 'var(--text-primary)',
-                                  margin: 0,
-                                  lineHeight: '1.4',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  display: '-webkit-box',
-                                  WebkitLineClamp: 2,
-                                  WebkitBoxOrient: 'vertical'
-                                }}>
-                                  {stream.title}
-                                </h4>
-
-                                {/* Username + Verified Badge */}
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '6px' }}>
-                                  <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{stream.username}</span>
-                                  {stream.isVerified && (
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="#3b82f6" style={{ color: 'white', flexShrink: 0 }}>
-                                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                                    </svg>
-                                  )}
-                                </div>
-
-                                {/* Watching Count */}
-                                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                                  {formatCount(stream.viewers)} watching
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  ) : (
-                    /* Empty state illustrated */
-                    <div className="explore-empty-state-glass" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '60px 20px', borderRadius: '16px', border: '1px solid var(--card-border)', background: 'var(--card-bg)', textAlign: 'center', minHeight: '350px' }}>
-                      <div style={{ position: 'relative', marginBottom: '24px' }}>
-                        <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="animate-pulse-slow">
-                          <circle cx="12" cy="12" r="10" />
-                          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                          <path d="M2 12h20" />
-                          <circle cx="12" cy="12" r="3" fill="#ec4899" opacity="0.3" />
-                        </svg>
-                      </div>
-                      <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>No Live Streams Active</h3>
-                      <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '8px', maxWidth: '380px', lineHeight: 1.5 }}>
-                        There are currently no active creators streaming in the "{liveGridCategory}" category. Try switching filters or start your own stream!
-                      </p>
-                      <button
-                        onClick={() => { setActiveTab('live-studio'); setLiveStep(1); }}
-                        style={{ marginTop: '20px', background: 'var(--brand-gradient)', color: 'white', padding: '10px 20px', borderRadius: '12px', border: 'none', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
-                      >
-                        Start Your Broadcast
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <LiveComingSoon onPostReplay={() => { setActiveTab('create'); setCreateChoice('post'); }} />
               )}
 
               {/* VIEW 8: GO LIVE STUDIO */}
-              {activeTab === 'live-studio' && (
-                <div className="creator-dashboard-wrapper animate-fade-in" style={{ padding: '24px' }}>
-                  <header className="creator-dashboard-header">
-                    <div className="header-left">
-                      <button onClick={() => { setActiveTab('live'); }} className="creator-change-choice-btn" style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontSize: '13px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '8px', padding: 0 }}>
-                        &larr; Back to Streams
-                      </button>
-                      <h2 className="creator-dashboard-title">Go Live Studio</h2>
-                      <p className="creator-dashboard-subtitle">Configure your details, customize stream sources, and start broadcasting.</p>
-                    </div>
-                    <div className="header-right">
-                      <div className="breadcrumb-nav">
-                        <span className="breadcrumb-item">Live Studio</span>
-                        <span className="breadcrumb-arrow">/</span>
-                        <span className="breadcrumb-item active">Step {liveStep}</span>
-                      </div>
-                    </div>
-                  </header>
-
-                  {/* Wizard Stepper Progress Bar */}
-                  <div className="creator-stepper-container" style={{ maxWidth: '600px', margin: '0 auto 32px' }}>
-                    {[
-                      { number: 1, label: 'Details' },
-                      { number: 2, label: 'Customization' },
-                      { number: 3, label: 'Visibility & Settings' }
-                    ].map((step, idx) => {
-                      const isCompleted = liveStep > step.number;
-                      const isActive = liveStep === step.number;
-                      return (
-                        <React.Fragment key={step.number}>
-                          <div
-                            className={`stepper-node ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}
-                            onClick={() => {
-                              if (isCompleted || step.number < liveStep) {
-                                setLiveStep(step.number);
-                              }
-                            }}
-                          >
-                            <div className="stepper-circle">
-                              {isCompleted ? '✓' : step.number}
-                            </div>
-                            <span className="stepper-label">{step.label}</span>
-                          </div>
-                          {idx < 2 && (
-                            <div className={`stepper-line ${liveStep > step.number ? 'completed' : ''}`} />
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </div>
-
-                  <div className="creator-dashboard-layout" style={{ maxWidth: '800px', margin: '0 auto' }}>
-                    <div className="creator-step-main-column" style={{ flex: 1, width: '100%' }}>
-
-                      {/* STEP 1: DETAILS */}
-                      {liveStep === 1 && (
-                        <div className="creator-glass-card editor-form-card">
-                          <div className="panel-header">
-                            <h3 className="panel-title">Stream Details</h3>
-                            <p className="panel-desc">Set the public name, description, and categories for your stream.</p>
-                          </div>
-
-                          <div className="editor-form">
-                            {/* Title (Required) */}
-                            <div className="form-group">
-                              <label className="form-label" htmlFor="live-title-input">Stream Title *</label>
-                              <input
-                                type="text"
-                                id="live-title-input"
-                                className="form-input-premium"
-                                placeholder="e.g., Live Sunset Hike in Chamonix!"
-                                value={liveTitle}
-                                onChange={(e) => setLiveTitle(e.target.value)}
-                              />
-                            </div>
-
-                            {/* Description */}
-                            <div className="form-group">
-                              <label className="form-label" htmlFor="live-desc-input">Stream Description</label>
-                              <textarea
-                                id="live-desc-input"
-                                className="form-input-premium form-textarea-premium"
-                                placeholder="Tell viewers what your live stream is about..."
-                                value={liveDescription}
-                                onChange={(e) => setLiveDescription(e.target.value)}
-                                rows={4}
-                              />
-                            </div>
-
-                            {/* Category Tag Selection */}
-                            <div className="form-group">
-                              <label className="form-label">Stream Category tags</label>
-                              <div className="categories-selection">
-                                {['IRL', 'Adventure', 'Culture', 'Q&A', 'Behind the Scenes'].map((cat) => {
-                                  const isSelected = liveSelectedCategories.includes(cat);
-                                  return (
-                                    <button
-                                      key={cat}
-                                      type="button"
-                                      className={`category-pill ${isSelected ? 'selected' : ''}`}
-                                      onClick={() => {
-                                        setLiveSelectedCategories(prev => {
-                                          if (prev.includes(cat)) {
-                                            return prev.filter(c => c !== cat);
-                                          } else {
-                                            return [...prev, cat];
-                                          }
-                                        });
-                                      }}
-                                    >
-                                      {isSelected && <span style={{ marginRight: '4px' }}>✓</span>}
-                                      {cat}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            {/* Navigation row */}
-                            <div className="step-navigation-buttons" style={{ display: 'flex', gap: '12px', marginTop: '28px' }}>
-                              <button
-                                type="button"
-                                className="creator-action-btn btn-publish"
-                                onClick={() => setLiveStep(2)}
-                                style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-                              >
-                                Next: Customization
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                  <polyline points="9 18 15 12 9 6"></polyline>
-                                </svg>
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* STEP 2: CUSTOMIZATION */}
-                      {liveStep === 2 && (
-                        <div className="creator-glass-card editor-form-card">
-                          <div className="panel-header">
-                            <h3 className="panel-title">Customization & Source</h3>
-                            <p className="panel-desc">Upload a poster thumbnail and choose your streaming source setup.</p>
-                          </div>
-
-                          <div className="editor-form">
-                            {/* Thumbnail Upload Drag & Drop */}
-                            <div className="form-section">
-                              <label className="section-label">Stream Thumbnail Cover</label>
-                              <div
-                                className="upload-dropzone"
-                                style={{ border: '2px dashed var(--card-border)', background: 'var(--input-bg)', padding: '24px', borderRadius: '12px', textAlign: 'center', cursor: 'pointer' }}
-                                onClick={() => {
-                                  setLiveThumbnail('https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80');
-                                  showToast('Thumbnail uploaded successfully!');
-                                }}
-                              >
-                                {liveThumbnail ? (
-                                  <div style={{ position: 'relative', width: '100%', height: '140px', borderRadius: '8px', overflow: 'hidden' }}>
-                                    <img src={liveThumbnail} alt="Thumbnail preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                    <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontSize: '13px', fontWeight: 600 }}>
-                                      Click to replace thumbnail cover
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-                                    <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>Click to upload stream cover</span>
-                                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Drag & drop high-res JPEG/PNG (16:9 recommended)</span>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Stream Source Choose cards */}
-                            <div className="form-group" style={{ marginTop: '24px' }}>
-                              <label className="form-label">Stream Connection Source</label>
-                              <div className="creator-choice-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                                {/* Built-in webcam card */}
-                                <div
-                                  className={`creation-choice-card discover-premium-card ${liveSource === 'webcam' ? 'active' : ''}`}
-                                  onClick={() => setLiveSource('webcam')}
-                                  style={{ padding: '20px', borderRadius: '12px', border: liveSource === 'webcam' ? '1.5px solid var(--primary)' : '1px solid var(--card-border)', background: 'var(--card-bg)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '10px' }}
-                                >
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: liveSource === 'webcam' ? 'var(--primary)' : 'var(--text-secondary)' }}>
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-                                    <span style={{ fontWeight: 700, fontSize: '14px' }}>Built-in Camera</span>
-                                  </div>
-                                  <p style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Quick and easy stream directly using your laptop or device webcam.</p>
-                                </div>
-
-                                {/* Streaming software (encoder) card */}
-                                <div
-                                  className={`creation-choice-card discover-premium-card ${liveSource === 'encoder' ? 'active' : ''}`}
-                                  onClick={() => setLiveSource('encoder')}
-                                  style={{ padding: '20px', borderRadius: '12px', border: liveSource === 'encoder' ? '1.5px solid var(--primary)' : '1px solid var(--card-border)', background: 'var(--card-bg)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '10px' }}
-                                >
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: liveSource === 'encoder' ? 'var(--primary)' : 'var(--text-secondary)' }}>
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
-                                    <span style={{ fontWeight: 700, fontSize: '14px' }}>Streaming Software</span>
-                                  </div>
-                                  <p style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Use encoder software like OBS Studio or Streamlabs for custom overlays.</p>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Encoder Fields Section if streaming software chosen */}
-                            {liveSource === 'encoder' && (
-                              <div className="creator-inner-glass-card animate-fade-in" style={{ marginTop: '20px', padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--card-border)', borderRadius: '12px' }}>
-                                <h4 style={{ fontSize: '13px', fontWeight: 700, marginBottom: '14px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Encoder Configuration Settings</h4>
-
-                                {/* Stream URL */}
-                                <div className="form-group">
-                                  <label className="form-label" style={{ fontSize: '11px' }}>Stream Server URL</label>
-                                  <div style={{ display: 'flex', gap: '8px' }}>
-                                    <input type="text" className="form-input-premium" style={{ flex: 1, fontSize: '12px' }} readOnly value={streamUrl} />
-                                    <button
-                                      type="button"
-                                      onClick={() => { navigator.clipboard.writeText(streamUrl); showToast('Server URL copied!'); }}
-                                      style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', color: 'white', width: '38px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                      title="Copy Server URL"
-                                    >
-                                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {/* Stream Key */}
-                                <div className="form-group" style={{ marginTop: '14px' }}>
-                                  <label className="form-label" style={{ fontSize: '11px' }}>Stream Connection Key</label>
-                                  <div style={{ display: 'flex', gap: '8px' }}>
-                                    <input
-                                      type={isKeyRevealed ? 'text' : 'password'}
-                                      className="form-input-premium"
-                                      style={{ flex: 1, fontSize: '12px', letterSpacing: isKeyRevealed ? '0px' : '4px' }}
-                                      readOnly
-                                      value={streamKey}
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => setIsKeyRevealed(!isKeyRevealed)}
-                                      style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', color: 'white', width: '38px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                      title={isKeyRevealed ? 'Hide Stream Key' : 'Reveal Stream Key'}
-                                    >
-                                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => { navigator.clipboard.writeText(streamKey); showToast('Stream Key copied!'); }}
-                                      style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', color: 'white', width: '38px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                      title="Copy Stream Key"
-                                    >
-                                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                                    </button>
-                                  </div>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const generated = 'live_usr_' + Math.random().toString(36).substring(2, 15);
-                                    setStreamKey(generated);
-                                    showToast('Stream key regenerated!');
-                                  }}
-                                  style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: '11px', fontWeight: 600, cursor: 'pointer', marginTop: '10px', padding: 0 }}
-                                >
-                                  &orarr; Regenerate Stream Key
-                                </button>
-                              </div>
-                            )}
-
-                            {/* Navigation row */}
-                            <div className="step-navigation-buttons" style={{ display: 'flex', gap: '12px', marginTop: '28px' }}>
-                              <button
-                                type="button"
-                                className="creator-action-btn btn-draft"
-                                onClick={() => setLiveStep(1)}
-                                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                              >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                  <polyline points="15 18 9 12 15 6"></polyline>
-                                </svg>
-                                Back
-                              </button>
-                              <button
-                                type="button"
-                                className="creator-action-btn btn-publish"
-                                onClick={() => setLiveStep(3)}
-                                style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-                              >
-                                Next: Settings
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                  <polyline points="9 18 15 12 9 6"></polyline>
-                                </svg>
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* STEP 3: VISIBILITY & SETTINGS */}
-                      {liveStep === 3 && (
-                        <div className="creator-glass-card editor-form-card">
-                          <div className="panel-header">
-                            <h3 className="panel-title">Visibility & Permissions</h3>
-                            <p className="panel-desc">Manage stream privacy settings, age restrictions, and chat controls.</p>
-                          </div>
-
-                          <div className="editor-form">
-                            {/* Live Visibility Cards */}
-                            <div className="form-group">
-                              <label className="form-label">Stream Visibility</label>
-                              <div className="visibility-options-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
-                                {[
-                                  { key: 'public', title: 'Public', desc: 'Anyone on Travora can watch' },
-                                  { key: 'followers', title: 'Followers Only', desc: 'Only followers can watch' },
-                                  { key: 'private', title: 'Private', desc: 'Test stream only visible to you' }
-                                ].map(option => (
-                                  <label key={option.key} className={`visibility-radio-card ${liveVisibility === option.key ? 'active' : ''}`} style={{ cursor: 'pointer', padding: '16px', borderRadius: '12px', border: liveVisibility === option.key ? '1.5px solid var(--primary)' : '1px solid var(--card-border)', background: 'var(--card-bg)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                    <input
-                                      type="radio"
-                                      name="live-visibility-selection"
-                                      value={option.key}
-                                      checked={liveVisibility === option.key}
-                                      onChange={() => setLiveVisibility(option.key as any)}
-                                      className="sr-only"
-                                    />
-                                    <span className="radio-title" style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)' }}>{option.title}</span>
-                                    <span className="radio-description" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{option.desc}</span>
-                                  </label>
-                                ))}
-                              </div>
-                            </div>
-
-                            {/* Toggle switches */}
-                            <div className="toggles-list-section" style={{ marginTop: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                              {/* Allow Comments */}
-                              <div className="toggle-switch-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                                  <div className="toggle-info">
-                                    <span className="toggle-label-title" style={{ fontSize: '13px', fontWeight: 600, display: 'block', color: 'var(--text-primary)' }}>Allow Chat Comments</span>
-                                    <span className="toggle-label-desc" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Let viewers write live messages in chat stream</span>
-                                  </div>
-                                </div>
-                                <label className="switch">
-                                  <input type="checkbox" checked={allowLiveComments} onChange={(e) => setAllowLiveComments(e.target.checked)} />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-
-                              {/* Chat Moderation */}
-                              <div className="toggle-switch-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-                                  <div className="toggle-info">
-                                    <span className="toggle-label-title" style={{ fontSize: '13px', fontWeight: 600, display: 'block', color: 'var(--text-primary)' }}>Chat Moderation Filter</span>
-                                    <span className="toggle-label-desc" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Auto-block spam comments, bots, and offensive language</span>
-                                  </div>
-                                </div>
-                                <label className="switch">
-                                  <input type="checkbox" checked={liveChatModeration} onChange={(e) => setLiveChatModeration(e.target.checked)} />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-
-                              {/* Notify Followers */}
-                              <div className="toggle-switch-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-                                  <div className="toggle-info">
-                                    <span className="toggle-label-title" style={{ fontSize: '13px', fontWeight: 600, display: 'block', color: 'var(--text-primary)' }}>Notify Followers</span>
-                                    <span className="toggle-label-desc" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Send push alert notifications when you start broadcasting</span>
-                                  </div>
-                                </div>
-                                <label className="switch">
-                                  <input type="checkbox" checked={notifyFollowers} onChange={(e) => setNotifyFollowers(e.target.checked)} />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-
-                              {/* Save Recording */}
-                              <div className="toggle-switch-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 7l-7 5 7 5V7z"></path><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
-                                  <div className="toggle-info">
-                                    <span className="toggle-label-title" style={{ fontSize: '13px', fontWeight: 600, display: 'block', color: 'var(--text-primary)' }}>Save Recording to Profile</span>
-                                    <span className="toggle-label-desc" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Convert live stream into a Profile Postcard record when finished</span>
-                                  </div>
-                                </div>
-                                <label className="switch">
-                                  <input type="checkbox" checked={saveRecording} onChange={(e) => setSaveRecording(e.target.checked)} />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-
-                              {/* COPPA compliance style age-appropriate toggle */}
-                              <div className="toggle-switch-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--card-border)', paddingTop: '16px', marginTop: '8px' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                                  <div className="toggle-info">
-                                    <span className="toggle-label-title" style={{ fontSize: '13px', fontWeight: 600, display: 'block', color: 'var(--text-primary)' }}>Restrict to 18+ Audience Only</span>
-                                    <span className="toggle-label-desc" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Mark stream as mature content for adult audiences (COPPA compliance)</span>
-                                  </div>
-                                </div>
-                                <label className="switch">
-                                  <input type="checkbox" checked={liveCoppaToggle} onChange={(e) => setLiveCoppaToggle(e.target.checked)} />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-                            </div>
-
-                            {/* Final Action buttons row */}
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '28px' }}>
-                              <button
-                                type="button"
-                                className="creator-action-btn btn-publish"
-                                onClick={() => {
-                                  showToast('Live stream launching...');
-                                  setActiveTab('live-dashboard');
-                                  setStreamStatus('connecting');
-                                  setDashboardViewers(0);
-                                  setDashboardLikes(0);
-                                  setDashboardChatRate(0);
-                                }}
-                                style={{ width: '100%', height: '46px', fontSize: '15px', background: 'var(--brand-gradient)', color: 'white', border: 'none', borderRadius: '12px', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 15px rgba(236,72,153,0.4)' }}
-                              >
-                                Go Live Now
-                              </button>
-
-                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                                <button
-                                  type="button"
-                                  className="creator-action-btn btn-schedule"
-                                  onClick={() => {
-                                    showToast('Live stream scheduled!');
-                                    setActiveTab('live');
-                                  }}
-                                  style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', color: 'white', padding: '10px', borderRadius: '10px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
-                                >
-                                  Schedule Stream
-                                </button>
-                                <button
-                                  type="button"
-                                  className="creator-action-btn btn-draft"
-                                  onClick={() => {
-                                    showToast('Live stream draft saved!');
-                                    setActiveTab('live');
-                                  }}
-                                  style={{ background: 'var(--card-bg)', border: '1px solid var(--card-border)', color: 'white', padding: '10px', borderRadius: '10px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
-                                >
-                                  Save Draft
-                                </button>
-                              </div>
-                            </div>
-
-                            <div className="step-navigation-buttons" style={{ display: 'flex', gap: '12px', marginTop: '24px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '16px' }}>
-                              <button
-                                type="button"
-                                className="creator-action-btn btn-draft"
-                                onClick={() => setLiveStep(2)}
-                                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                              >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                  <polyline points="15 18 9 12 15 6"></polyline>
-                                </svg>
-                                Back
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* VIEW 9: LIVE STREAM DASHBOARD */}
-              {activeTab === 'live-dashboard' && (
-                <div className="live-dashboard-wrapper animate-fade-in" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                  <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: streamStatus === 'live' ? 'rgba(239,68,68,0.15)' : 'rgba(255,255,255,0.05)', border: streamStatus === 'live' ? '1px solid #ef4444' : '1px solid var(--card-border)', padding: '4px 10px', borderRadius: '20px' }}>
-                        <span className={streamStatus === 'live' ? 'live-status-dot-pulse' : ''} style={{ width: '8px', height: '8px', borderRadius: '50%', background: streamStatus === 'live' ? '#ef4444' : '#64748b', display: 'inline-block' }} />
-                        <span style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', color: streamStatus === 'live' ? '#ef4444' : '#cbd5e1' }}>
-                          {streamStatus === 'connecting' ? 'Connecting...' : streamStatus === 'live' ? 'Live' : 'No Data'}
-                        </span>
-                      </div>
-                      <div>
-                        <h3 style={{ fontSize: '16px', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>{liveTitle || 'Untitled Live Stream'}</h3>
-                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Stream Dashboard &bull; {liveSelectedCategories.join(', ') || 'No Category'}</span>
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => {
-                        if (confirm('Are you sure you want to end this live stream?')) {
-                          setStreamStatus('connecting');
-                          setActiveTab('live');
-                          showToast('Live stream ended successfully!');
-                        }
-                      }}
-                      style={{ background: '#ef4444', color: 'white', padding: '8px 16px', borderRadius: '8px', border: 'none', fontWeight: 600, cursor: 'pointer', fontSize: '13px' }}
-                    >
-                      End Stream
-                    </button>
-                  </header>
-
-                  {/* Dismissible Tip Banner */}
-                  {liveShowTipBanner && (
-                    <div className="tip-banner-card discover-premium-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 18px', background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: '12px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"></path><line x1="9" y1="18" x2="15" y2="18"></line><line x1="10" y1="22" x2="14" y2="22"></line></svg>
-                        <span style={{ fontSize: '12px', color: '#f59e0b', fontWeight: 500 }}>
-                          Managing chat moderators or pinning comments can help support your channel community during streaming.
-                        </span>
-                      </div>
-                      <button
-                        onClick={() => setLiveShowTipBanner(false)}
-                        style={{ background: 'none', border: 'none', color: '#f59e0b', fontSize: '18px', cursor: 'pointer', opacity: 0.7 }}
-                      >
-                        &times;
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Main Dashboard Layout */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.8fr 1fr', gap: '20px', minHeight: '520px' }}>
-
-                    {/* Left Column: Stream preview, stats, and settings/analytics tabs */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-
-                      {/* Preview Screen */}
-                      <div style={{ position: 'relative', width: '100%', height: '320px', borderRadius: '16px', background: '#0a0d14', border: '1px solid var(--card-border)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        {streamStatus === 'connecting' ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                            <div className="accent-loader-circle" style={{ width: '36px', height: '36px', border: '3.5px solid rgba(255,255,255,0.05)', borderTop: '3.5px solid var(--primary)', borderRadius: '50%', animation: 'spin 1s infinite linear' }}></div>
-                            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Establishing connection, waiting for stream data...</span>
-                          </div>
-                        ) : (
-                          /* Simulated stream preview or webcam stream image placeholder */
-                          <div style={{ width: '100%', height: '100%', position: 'relative' }}>
-                            {liveSource === 'webcam' ? (
-                              /* Real webcam video or fallback simulated view */
-                              <div style={{ width: '100%', height: '100%', position: 'relative', background: '#000' }}>
-                                <video
-                                  ref={liveVideoRef}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                  playsInline
-                                  muted
-                                  autoPlay
-                                />
-                                <div style={{ position: 'absolute', bottom: '20px', left: '20px', display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(0,0,0,0.6)', padding: '6px 12px', borderRadius: '20px', backdropFilter: 'blur(4px)' }}>
-                                  <span className="live-status-dot-pulse" style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#ef4444' }} />
-                                  <span style={{ fontSize: '11px', color: 'white', fontWeight: 600 }}>Webcam active</span>
-                                </div>
-                              </div>
-                            ) : (
-                              /* Encoder feed simulation */
-                              <div style={{ width: '100%', height: '100%', background: 'linear-gradient(-45deg, #090d16 0%, #1e1b4b 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.15, color: 'white' }}><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
-                                <div style={{ position: 'absolute', bottom: '20px', left: '20px', display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(0,0,0,0.5)', padding: '6px 12px', borderRadius: '20px' }}>
-                                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981' }} />
-                                  <span style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>Encoder streaming active</span>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-
-                      {/* Stats Summary strip */}
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
-                        <div className="discover-premium-card" style={{ padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--card-border)', background: 'var(--card-bg)' }}>
-                          <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Concurrent Viewers</span>
-                          <span style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px', display: 'block', color: 'var(--text-primary)' }}>
-                            {formatCount(dashboardViewers)}
-                          </span>
-                        </div>
-                        <div className="discover-premium-card" style={{ padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--card-border)', background: 'var(--card-bg)' }}>
-                          <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Likes Count</span>
-                          <span style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px', display: 'block', color: '#ec4899' }}>
-                            {formatCount(dashboardLikes)}
-                          </span>
-                        </div>
-                        <div className="discover-premium-card" style={{ padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--card-border)', background: 'var(--card-bg)' }}>
-                          <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Chat Rate</span>
-                          <span style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px', display: 'block', color: '#3b82f6' }}>
-                            {dashboardChatRate} msgs/min
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Tab Navigation Menu */}
-                      <div className="profile-tabs-nav" style={{ margin: 0 }}>
-                        {['settings', 'analytics', 'health'].map((tab) => (
-                          <button
-                            key={tab}
-                            className={`profile-tab-btn ${dashboardTab === tab ? 'active' : ''}`}
-                            onClick={() => setDashboardTab(tab as any)}
-                          >
-                            <span style={{ textTransform: 'uppercase', fontWeight: 600 }}>{tab}</span>
-                          </button>
-                        ))}
-                      </div>
-
-                      {/* Tab Content Panels */}
-                      <div className="discover-premium-card" style={{ padding: '20px', borderRadius: '12px', border: '1px solid var(--card-border)', background: 'var(--card-bg)', minHeight: '180px' }}>
-
-                        {/* Settings Tab */}
-                        {dashboardTab === 'settings' && (
-                          <div>
-                            <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '16px', color: 'var(--text-primary)' }}>Quick Stream Adjustments</h4>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Allow Chat Comments</span>
-                                <label className="switch">
-                                  <input type="checkbox" checked={allowLiveComments} onChange={(e) => setAllowLiveComments(e.target.checked)} />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Chat moderation filters</span>
-                                <label className="switch">
-                                  <input type="checkbox" checked={liveChatModeration} onChange={(e) => setLiveChatModeration(e.target.checked)} />
-                                  <span className="slider round"></span>
-                                </label>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Analytics Tab (Gradient area chart plotted cleanly using SVG) */}
-                        {dashboardTab === 'analytics' && (
-                          <div>
-                            <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '12px', color: 'var(--text-primary)' }}>Viewer Engagement Rate (Real-time)</h4>
-                            <div style={{ height: '140px', width: '100%', position: 'relative' }}>
-                              <svg viewBox="0 0 400 120" style={{ width: '100%', height: '100%' }}>
-                                <defs>
-                                  <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stopColor="#ec4899" stopOpacity="0.4" />
-                                    <stop offset="100%" stopColor="#ec4899" stopOpacity="0" />
-                                  </linearGradient>
-                                </defs>
-                                <line x1="0" y1="30" x2="400" y2="30" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
-                                <line x1="0" y1="60" x2="400" y2="60" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
-                                <line x1="0" y1="90" x2="400" y2="90" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
-
-                                <path
-                                  d="M 0,110 L 40,80 L 80,95 L 120,60 L 160,40 L 200,45 L 240,30 L 280,50 L 320,25 L 360,15 L 400,10 L 400,120 L 0,120 Z"
-                                  fill="url(#chartGradient)"
-                                />
-                                <path
-                                  d="M 0,110 L 40,80 L 80,95 L 120,60 L 160,40 L 200,45 L 240,30 L 280,50 L 320,25 L 360,15 L 400,10"
-                                  fill="none"
-                                  stroke="#ec4899"
-                                  strokeWidth="2.5"
-                                  strokeLinecap="round"
-                                />
-                              </svg>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Stream Health Tab */}
-                        {dashboardTab === 'health' && (
-                          <div>
-                            <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '16px', color: 'var(--text-primary)' }}>Network Connection Diagnostics</h4>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                                <span style={{ color: 'var(--text-secondary)' }}>Connection Bitrate</span>
-                                <span style={{ color: '#10b981', fontWeight: 600 }}>4500 kbps (Excellent)</span>
-                              </div>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                                <span style={{ color: 'var(--text-secondary)' }}>Frame Rate Stability</span>
-                                <span style={{ color: '#10b981', fontWeight: 600 }}>60 fps (Stable)</span>
-                              </div>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                                <span style={{ color: 'var(--text-secondary)' }}>Stream Latency Delay</span>
-                                <span style={{ color: '#f59e0b', fontWeight: 600 }}>1.2 seconds (Low Latency)</span>
-                              </div>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                                <span style={{ color: 'var(--text-secondary)' }}>Frame Dropped Rate</span>
-                                <span style={{ color: '#10b981', fontWeight: 600 }}>0% (Healthy)</span>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                      </div>
-                    </div>
-
-                    {/* Right Column: Live Chat stream and inputs */}
-                    <div className="discover-premium-card" style={{ padding: '16px', borderRadius: '16px', border: '1px solid var(--card-border)', background: 'var(--card-bg)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%' }}>
-
-                      {/* Chat Header details */}
-                      <div style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-primary)' }}>Live Chat</span>
-
-                        {/* Moderation Dropdown */}
-                        <div style={{ position: 'relative' }}>
-                          <button
-                            onClick={() => setLiveModerationMenuOpen(!liveModerationMenuOpen)}
-                            style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                            title="Moderation Settings"
-                          >
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-                          </button>
-                          {liveModerationMenuOpen && (
-                            <div className="instagram-more-menu-dropdown animate-slide-up" style={{ right: 0, top: '24px', width: '200px', zIndex: 30 }}>
-                              <div style={{ padding: '8px 12px', fontSize: '10px', color: 'var(--text-muted)', fontWeight: 700, textTransform: 'uppercase', borderBottom: '1px solid var(--card-border)' }}>Moderation</div>
-                              <button className="instagram-more-menu-item" type="button" onClick={() => { showToast('Moderator filters toggled'); setLiveModerationMenuOpen(false); }}>
-                                🛡️ Community Rules
-                              </button>
-                              <button className="instagram-more-menu-item" type="button" onClick={() => { showToast('Viewing participant list'); setLiveModerationMenuOpen(false); }}>
-                                👥 Participants
-                              </button>
-                              <button className="instagram-more-menu-item" type="button" onClick={() => { showToast('Reactions toggled'); setLiveModerationMenuOpen(false); }}>
-                                ❤️ Toggle Reactions
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Messages Container list */}
-                      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 0', display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '380px' }}>
-                        {/* Translation Toggle */}
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '4px' }}>
-                          <button
-                            type="button"
-                            onClick={() => setIsChatTranslated(!isChatTranslated)}
-                            style={{ background: isChatTranslated ? 'var(--primary)' : 'rgba(255,255,255,0.1)', border: 'none', padding: '4px 8px', borderRadius: '4px', color: '#fff', fontSize: '10px', cursor: 'pointer', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px', transition: 'background 0.2s' }}
-                          >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
-                            {isChatTranslated ? 'Translation On' : 'Auto-Translate'}
-                          </button>
-                        </div>
-                        {liveChatMessages.map((msg) => (
-                          <div key={msg.id} style={{ fontSize: '12px', lineHeight: '1.4' }}>
-                            <span style={{ fontWeight: 700, color: msg.username === (user?.username || 'travel_buddy') ? 'var(--primary)' : 'var(--text-secondary)' }}>@{msg.username}</span>{' '}
-                            <span style={{ color: 'var(--text-primary)' }}>
-                              {isChatTranslated && msg.translatedText ? msg.translatedText : msg.text}
-                              {isChatTranslated && msg.translatedText && (
-                                <span style={{ fontSize: '10px', color: 'var(--text-muted)', marginLeft: '4px' }}>(translated)</span>
-                              )}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Chat input form */}
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          if (!liveChatInput.trim()) return;
-                          const newMsg = {
-                            id: Date.now().toString(),
-                            username: user?.username || 'travel_buddy',
-                            text: liveChatInput,
-                            timestamp: '20:47'
-                          };
-                          setLiveChatMessages(prev => [...prev, newMsg]);
-                          setLiveChatInput('');
-                          setDashboardChatRate(prev => prev + 1);
-                        }}
-                        style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', display: 'flex', gap: '8px' }}
-                      >
-                        <input
-                          type="text"
-                          placeholder="Say something in chat..."
-                          value={liveChatInput}
-                          onChange={(e) => setLiveChatInput(e.target.value)}
-                          className="comment-input"
-                          style={{ flex: 1, padding: '8px 12px', fontSize: '12px' }}
-                        />
-                        <button
-                          type="submit"
-                          disabled={!liveChatInput.trim()}
-                          style={{ background: 'var(--brand-gradient)', color: 'white', border: 'none', borderRadius: '8px', padding: '0 16px', fontWeight: 600, cursor: 'pointer', fontSize: '12px' }}
-                        >
-                          Send
-                        </button>
-                      </form>
-
-                    </div>
-                  </div>
-                </div>
-              )}
 
               {/* VIEW 6: REDESIGNED PREMIUM TRAVEL PROFILE PAGE */}
               {activeTab === 'profile' && (
@@ -8853,8 +7082,8 @@ export default function Home() {
                           <svg className="avatar-progress-ring-svg" width="102" height="102" viewBox="0 0 102 102">
                             <defs>
                               <linearGradient id="avatarRingGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                <stop offset="0%" stopColor="#ec4899" />
-                                <stop offset="50%" stopColor="#a855f7" />
+                                <stop offset="0%" stopColor="#1d6fd1" />
+                                <stop offset="50%" stopColor="#ff7a59" />
                                 <stop offset="100%" stopColor="#f59e0b" />
                               </linearGradient>
                             </defs>
@@ -8918,6 +7147,11 @@ export default function Home() {
                         <div className="profile-action-row">
                           <div className="profile-username-level-row">
                             <h2 className="profile-username-header">@{profileOwnerUser ? profileOwnerUser.username.replace('@', '') : (editUsername || user.username)}</h2>
+                            {profileOwnerUser ? (
+                              profileOwnerUser.kind && <AccountBadge kind={profileOwnerUser.kind} size="sm" />
+                            ) : (
+                              <AccountBadge kind={accountKindOf(user)} size="sm" verification={user.businessProfile?.verificationStatus} />
+                            )}
                             <div className="profile-rank-badge-header">
                               <svg width="10" height="10" viewBox="0 0 24 24" fill="#f59e0b">
                                 <path d="M12 2L3 5v6c0 5.5 4.5 10 9 12 4.5-2 9-6.5 9-12V5l-9-3z" />
@@ -8931,7 +7165,7 @@ export default function Home() {
                               /* OWNER VIEW ACTION BUTTONS */
                               <>
                                 <motion.button
-                                  whileHover={{ scale: 1.03, boxShadow: '0 4px 15px rgba(236,72,153,0.3)' }}
+                                  whileHover={{ scale: 1.03, boxShadow: '0 4px 15px rgba(29, 111, 209,0.3)' }}
                                   whileTap={{ scale: 0.97 }}
                                   className="profile-primary-action-btn shimmer-sweep"
                                   onClick={() => router.push('/settings/profile')}
@@ -8973,7 +7207,7 @@ export default function Home() {
                               /* GUEST VIEW ADAPTIVE ACTION BUTTONS */
                               <>
                                 <motion.button
-                                  whileHover={{ scale: 1.03, boxShadow: followedUsers.has(profileOwnerUser.username) ? 'none' : '0 4px 15px rgba(236,72,153,0.3)' }}
+                                  whileHover={{ scale: 1.03, boxShadow: followedUsers.has(profileOwnerUser.username) ? 'none' : '0 4px 15px rgba(29, 111, 209,0.3)' }}
                                   whileTap={{ scale: 0.97 }}
                                   className={`profile-primary-action-btn shimmer-sweep ${followedUsers.has(profileOwnerUser.username) ? 'btn-ghost-nomad' : ''}`}
                                   onClick={() => {
@@ -9341,185 +7575,8 @@ export default function Home() {
                         {profileTab === 'saved' && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '32px', width: '100%' }}>
 
-                            {/* Planned Trips Sub-section */}
-                            <div>
-                              <h3 style={{ fontSize: '15px', fontWeight: 800, color: 'white', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline-block', verticalAlign: 'middle', color: 'var(--primary)' }}>
-                                  <rect x="3" y="4" width="18" height="18" rx="3" />
-                                  <line x1="16" y1="2" x2="16" y2="6" />
-                                  <line x1="8" y1="2" x2="8" y2="6" />
-                                  <line x1="3" y1="10" x2="21" y2="10" />
-                                  <path d="M9 16l2 2 4-4" />
-                                </svg>
-                                My Planned Trips
-                                <span style={{ fontSize: '10px', background: 'rgba(236,72,153,0.1)', color: 'var(--primary)', padding: '2px 8px', borderRadius: '20px', fontWeight: 700 }}>
-                                  {plannedTrips.length}
-                                </span>
-                              </h3>
-
-                              {plannedTrips.length > 0 ? (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                  {plannedTrips.map((trip: any) => (
-                                    <div
-                                      key={trip.id}
-                                      onClick={() => {
-                                        router.push(`/trip-planner/${encodeURIComponent(trip.destination.toLowerCase())}`);
-                                      }}
-                                      style={{
-                                        background: 'rgba(255,255,255,0.01)',
-                                        border: '1px solid rgba(255,255,255,0.05)',
-                                        borderRadius: '16px',
-                                        padding: '20px',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        gap: '12px',
-                                        transition: 'all 0.3s ease',
-                                        cursor: 'pointer'
-                                      }}
-                                      onMouseEnter={(e) => {
-                                        e.currentTarget.style.background = 'rgba(255,255,255,0.02)';
-                                        e.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)';
-                                      }}
-                                      onMouseLeave={(e) => {
-                                        e.currentTarget.style.background = 'rgba(255,255,255,0.01)';
-                                        e.currentTarget.style.borderColor = 'rgba(255,255,255,0.05)';
-                                      }}
-                                    >
-                                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                                        <div>
-                                          <h4 style={{ fontSize: '16px', fontWeight: 800, color: 'white', margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" /><circle cx="12" cy="10" r="3" /></svg>
-                                            {trip.destination}
-                                          </h4>
-                                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '5px', marginTop: '4px' }}>
-                                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline-block', verticalAlign: 'middle', opacity: 0.7 }}>
-                                              <rect x="3" y="4" width="18" height="18" rx="3" />
-                                              <line x1="16" y1="2" x2="16" y2="6" />
-                                              <line x1="8" y1="2" x2="8" y2="6" />
-                                              <line x1="3" y1="10" x2="21" y2="10" />
-                                              <path d="M9 16l2 2 4-4" />
-                                            </svg>
-                                            {trip.startDate} &rarr; {trip.endDate} ({trip.stayNights} Nights)
-                                          </span>
-                                        </div>
-                                        <div style={{ textAlign: 'right' }}>
-                                          <span style={{ fontSize: '16px', fontWeight: 800, color: '#10b981', display: 'block' }}>
-                                            {trip.currency.split(' ')[0]}{trip.budget}
-                                          </span>
-                                          <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Target Budget</span>
-                                        </div>
-                                      </div>
-
-                                      <div style={{ borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '12px', display: 'flex', gap: '20px', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                                        {trip.flight && (
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7 }}>
-                                              <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L14 19v-5.5l8 2.5z" />
-                                            </svg>
-                                            <span>{trip.flight.airline} (${trip.flight.price})</span>
-                                          </div>
-                                        )}
-                                        {trip.stay && (
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                            <span>🏨</span>
-                                            <span>{trip.stay.name} (${trip.stay.price}/night)</span>
-                                          </div>
-                                        )}
-                                      </div>
-
-                                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
-                                        <button
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setDeletingTripId(trip.id);
-                                          }}
-                                          style={{
-                                            padding: '8px 12px',
-                                            background: 'rgba(239, 68, 68, 0.08)',
-                                            border: '1px solid rgba(239, 68, 68, 0.15)',
-                                            borderRadius: '8px',
-                                            color: '#f87171',
-                                            fontSize: '11px',
-                                            fontWeight: 700,
-                                            cursor: 'pointer',
-                                            transition: 'all 0.2s',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '4px'
-                                          }}
-                                          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)'; }}
-                                          onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)'; }}
-                                        >
-                                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                            <polyline points="3 6 5 6 21 6" />
-                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                                            <line x1="10" y1="11" x2="10" y2="17" />
-                                            <line x1="14" y1="11" x2="14" y2="17" />
-                                          </svg>
-                                          Delete Plan
-                                        </button>
-                                        <button
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            router.push(`/trip-planner/${encodeURIComponent(trip.destination.toLowerCase())}`);
-                                          }}
-                                          style={{
-                                            padding: '8px 16px',
-                                            background: 'rgba(236,72,153,0.1)',
-                                            border: '1px solid rgba(236,72,153,0.2)',
-                                            borderRadius: '8px',
-                                            color: 'var(--primary)',
-                                            fontSize: '11px',
-                                            fontWeight: 700,
-                                            cursor: 'pointer',
-                                            transition: 'all 0.2s'
-                                          }}
-                                          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(236,72,153,0.15)'; }}
-                                          onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(236,72,153,0.1)'; }}
-                                        >
-                                          View Full Planner &rarr;
-                                        </button>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              ) : (
-                                <div style={{
-                                  background: 'rgba(255,255,255,0.01)',
-                                  border: '1px solid rgba(255,255,255,0.05)',
-                                  borderRadius: '16px',
-                                  padding: '32px',
-                                  textAlign: 'center'
-                                }}>
-                                  <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
-                                    <img
-                                      src="/no-trips-placeholder.png"
-                                      alt="No planned trips"
-                                      style={{ width: '84px', height: '84px', objectFit: 'contain' }}
-                                    />
-                                  </div>
-                                  <h4 style={{ fontSize: '14px', fontWeight: 800, color: 'white', margin: 0 }}>No Planned Trips Yet</h4>
-                                  <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: '8px 0 16px 0', lineHeight: '1.5' }}>
-                                    Plan details for flights, premium stays, visual itineraries, and checklists.
-                                  </p>
-                                  <button
-                                    onClick={() => router.push('/trip-planner')}
-                                    style={{
-                                      padding: '8px 20px',
-                                      background: 'var(--brand-gradient)',
-                                      border: 'none',
-                                      borderRadius: '10px',
-                                      color: 'white',
-                                      fontSize: '11px',
-                                      fontWeight: 800,
-                                      cursor: 'pointer'
-                                    }}
-                                  >
-                                    Open Planner
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                            {/* Planned trips (from the account, not this browser) */}
+                            <SavedTrips />
 
                             {/* Saved Vlogs & Reels */}
                             <div>
@@ -9553,7 +7610,7 @@ export default function Home() {
 
                               {milestonesView === 'grid' ? (
                                 <div className="profile-media-grid">
-                                  {vlogs.slice(0, 3).map((vlog) => (
+                                  {profileVlogs.map((vlog) => (
                                     <div
                                       key={vlog.id}
                                       className="profile-media-grid-item"
@@ -9579,7 +7636,7 @@ export default function Home() {
                                 </div>
                               ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                  {vlogs.slice(0, 3).map((vlog) => (
+                                  {profileVlogs.map((vlog) => (
                                     <div
                                       key={vlog.id}
                                       onClick={() => {
@@ -9653,7 +7710,7 @@ export default function Home() {
                               <div className="milestones-xp-progress-column">
                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '4px', fontWeight: 600 }}>
                                   <span style={{ color: 'var(--text-secondary)' }}>TOTAL EXPERIENCE</span>
-                                  <span style={{ color: '#ec4899' }}>{animatedXP} / 3000 XP</span>
+                                  <span style={{ color: '#1d6fd1' }}>{animatedXP} / 3000 XP</span>
                                 </div>
                                 <div className="milestones-xp-track">
                                   <div
@@ -9712,8 +7769,8 @@ export default function Home() {
                                       backgroundColor: p.color,
                                       left: `${p.x}%`,
                                       top: `${p.y}%`,
-                                      width: `${Math.random() * 6 + 6}px`,
-                                      height: `${Math.random() * 6 + 6}px`,
+                                      width: `${p.size}px`,
+                                      height: `${p.size}px`,
                                       transform: `rotate(${p.y * 5}deg)`
                                     }}
                                   />
@@ -9856,9 +7913,9 @@ export default function Home() {
                                 <svg className="timeline-winding-svg" viewBox="0 0 100 1300" preserveAspectRatio="none">
                                   <defs>
                                     <linearGradient id="cosmicTrail" x1="0%" y1="0%" x2="0%" y2="100%">
-                                      <stop offset="0%" stopColor="#ec4899" />
-                                      <stop offset="50%" stopColor="#a855f7" />
-                                      <stop offset="100%" stopColor="#6366f1" />
+                                      <stop offset="0%" stopColor="#1d6fd1" />
+                                      <stop offset="50%" stopColor="#ff7a59" />
+                                      <stop offset="100%" stopColor="#ff8f6b" />
                                     </linearGradient>
                                   </defs>
                                   {/* Winding road path outline */}
@@ -10158,144 +8215,27 @@ export default function Home() {
               </div>
 
               <div className="ai-chatbot-messages">
-                {aiChatMessages.map((msg: any, idx) => (
-                  <div key={idx} className={`ai-chat-bubble ${msg.sender === 'ai' ? 'ai' : 'user'}`} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div>
-                      {msg.text.split('\n').map((line: string, lineIdx: number) => {
-                        if (line.startsWith('**') || line.startsWith('-')) {
-                          return <div key={lineIdx} style={{ margin: '4px 0', fontWeight: line.startsWith('**') ? 'bold' : 'normal' }}>{line.replace(/\*\*/g, '')}</div>;
-                        }
-                        return <p key={lineIdx} style={{ margin: '2px 0' }}>{line}</p>;
-                      })}
-                    </div>
-
-                    {msg.listingId && (() => {
-                      const listing = travelVentureListings.find(l => l.id === msg.listingId);
-                      if (!listing) return null;
-                      return (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          style={{
-                            background: 'rgba(255, 255, 255, 0.05)',
-                            border: '1px solid rgba(255, 255, 255, 0.1)',
-                            borderRadius: '12px',
-                            padding: '10px',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: '6px',
-                            marginTop: '6px',
-                            width: '100%',
-                            maxWidth: '280px',
-                            textAlign: 'left'
-                          }}
-                        >
-                          <div style={{
-                            height: '90px',
-                            backgroundImage: `url(${listing.image})`,
-                            backgroundSize: 'cover',
-                            backgroundPosition: 'center',
-                            borderRadius: '8px',
-                            position: 'relative'
-                          }}>
-                            <span style={{
-                              position: 'absolute',
-                              top: '6px',
-                              left: '6px',
-                              background: 'rgba(236,72,153,0.9)',
-                              color: 'white',
-                              fontSize: '8px',
-                              fontWeight: 800,
-                              padding: '2px 6px',
-                              borderRadius: '4px',
-                              textTransform: 'uppercase'
-                            }}>
-                              {listing.category}
-                            </span>
-                          </div>
-                          <div style={{ fontWeight: 700, fontSize: '11px', color: 'white', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {listing.name}
-                          </div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', color: 'var(--text-secondary)' }}>
-                            <span style={{ fontWeight: 700, color: '#ec4899' }}>{listing.price.split(' ')[0]} / night</span>
-                            <span>★ {listing.rating}</span>
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedBookingListing(listing);
-                              setAiChatOpen(false);
-                              playUISound('click');
-                            }}
-                            style={{
-                              padding: '6px 12px',
-                              background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
-                              border: 'none',
-                              borderRadius: '6px',
-                              color: 'white',
-                              fontSize: '10px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              textAlign: 'center',
-                              width: '100%'
-                            }}
-                          >
-                            Book Stay Now
-                          </button>
-                        </div>
-                      );
-                    })()}
-
-                    {msg.destination && (
-                      <button
-                        onClick={() => {
-                          setAiChatOpen(false);
-                          router.push(`/trip-planner/${encodeURIComponent(msg.destination.toLowerCase())}`);
-                        }}
-                        style={{
-                          padding: '10px 16px',
-                          background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
-                          border: 'none',
-                          borderRadius: '8px',
-                          color: 'white',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          textAlign: 'center',
-                          width: '100%',
-                          marginTop: '8px',
-                          boxShadow: '0 4px 12px rgba(236,72,153,0.3)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '6px'
-                        }}
-                      >
-                        Open full trip planner for {msg.destination} &rarr;
-                      </button>
-                    )}
-                  </div>
-                ))}
-                {aiTyping && (
-                  <div className="ai-chat-bubble ai" style={{ fontStyle: 'italic', color: 'var(--text-muted)' }}>
-                    Typing suggestions...
-                  </div>
-                )}
+                <div className="ai-chat-bubble ai" style={{ display: 'grid', gap: '10px' }}>
+                  <p style={{ margin: 0 }}>
+                    Tell the trip planner where and when you&apos;re going. It builds a day-by-day plan from real places, routes,
+                    opening hours and verified Travora businesses, with a budget you can check line by line.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => { setAiChatOpen(false); router.push('/trip-planner'); }}
+                    style={{ padding: '10px 14px', background: 'var(--primary)', border: 'none', borderRadius: '10px', color: '#ffffff', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Plan a trip
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setAiChatOpen(false); router.push('/trips'); }}
+                    style={{ padding: '10px 14px', background: 'transparent', border: '1px solid var(--input-border)', borderRadius: '10px', color: 'inherit', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Your saved trips
+                  </button>
+                </div>
               </div>
-
-              <form className="ai-chatbot-input-bar" onSubmit={handleSendAiMessage}>
-                <input
-                  type="text"
-                  className="ai-chatbot-input"
-                  placeholder="Ask about itineraries, Bali, Manali..."
-                  value={aiInput}
-                  onChange={(e) => setAiInput(e.target.value)}
-                />
-                <button type="submit" className="ai-chatbot-send-btn" aria-label="Send query">
-                  <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24">
-                    <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-                  </svg>
-                </button>
-              </form>
             </div>
           )}
 
@@ -10636,7 +8576,7 @@ export default function Home() {
                   maxHeight: '90vh',
                   objectFit: 'contain',
                   borderRadius: '16px',
-                  boxShadow: '0 24px 60px rgba(0, 0, 0, 0.8), 0 0 40px rgba(236, 72, 153, 0.15)'
+                  boxShadow: '0 24px 60px rgba(0, 0, 0, 0.8), 0 0 40px rgba(29, 111, 209, 0.15)'
                 }}
                 onClick={(e) => e.stopPropagation()}
               />
@@ -10644,1331 +8584,6 @@ export default function Home() {
           )}
         </AnimatePresence>
 
-        {/* --- MODAL 2: DYNAMIC PREVIEWS OF TRAVORA LIVE STREAMS WITH DYNAMIC CHAT INTERFACE --- */}
-        <AnimatePresence>
-          {viewerLiveStream && (
-            <motion.div
-              key="travora-live-modal"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              style={{
-                position: 'fixed',
-                inset: 0,
-                backgroundColor: 'rgba(5, 6, 12, 0.94)',
-                backdropFilter: 'blur(30px)',
-                WebkitBackdropFilter: 'blur(30px)',
-                zIndex: 99999,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '24px'
-              }}
-              onClick={() => setViewerLiveStream(null)}
-            >
-              {/* Exit-to-Dashboard Close Button */}
-              <motion.button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  playUISound('click');
-                  setViewerLiveStream(null);
-                }}
-                style={{
-                  position: 'absolute',
-                  top: '24px',
-                  left: '24px',
-                  zIndex: 100000,
-                  background: 'rgba(15, 11, 25, 0.7)',
-                  backdropFilter: 'blur(12px)',
-                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                  borderRadius: '50%',
-                  width: '40px',
-                  height: '40px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'white',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
-                }}
-                whileHover={{ scale: 1.08, borderColor: 'rgba(255, 255, 255, 0.25)', background: 'rgba(255, 255, 255, 0.08)' }}
-                whileTap={{ scale: 0.94 }}
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="19" y1="12" x2="5" y2="12"></line>
-                  <polyline points="12 19 5 12 12 5"></polyline>
-                </svg>
-              </motion.button>
-
-              <motion.div
-                key="travora-live-modal-content"
-                initial={{ opacity: 0, scale: 0.96, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: 15 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  width: '100%',
-                  maxWidth: '1150px',
-                  height: '90vh',
-                  maxHeight: '720px',
-                  background: 'rgba(13, 16, 27, 0.95)',
-                  backdropFilter: 'blur(40px)',
-                  WebkitBackdropFilter: 'blur(40px)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  borderRadius: '24px',
-                  display: 'flex',
-                  boxShadow: '0 24px 64px rgba(0,0,0,0.85)',
-                  overflow: 'hidden'
-                }}
-              >
-                {/* LEFT COLUMN: PLAYER & METADATA */}
-                <div style={{ flex: 7, display: 'flex', flexDirection: 'column', height: '100%', borderRight: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                  {/* Custom Player Header */}
-                  <div style={{ padding: '16px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#ef4444', animation: 'pulse 1.5s infinite' }} />
-                      <span style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1.5px', color: '#ef4444', fontWeight: 800 }}>TRAVORA LIVE</span>
-                    </div>
-                    <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{viewerLiveStream.category} &bull; 21.5K viewers</span>
-                  </div>
-
-                  {/* Video Box Container */}
-                  <div
-                    ref={videoContainerRef}
-                    onMouseMove={handlePlayerMouseMove}
-                    onMouseLeave={() => {
-                      if (isVideoPlaying) {
-                        setShowPlayerControls(false);
-                      }
-                    }}
-                    onClick={handleVideoClick}
-                    style={{ flex: 1, background: '#000', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', cursor: 'pointer' }}
-                  >
-                    <video
-                      ref={viewerVideoRef}
-                      src={viewerLiveStream.videoUrl}
-                      autoPlay
-                      loop
-                      muted={videoVolume === 0}
-                      onTimeUpdate={handleTimeUpdate}
-                      playsInline
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                    />
-
-                    {/* Real-time Dynamic Closed Captions (YouTube Style) */}
-                    {isCaptionsEnabled && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 5 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 5 }}
-                        style={{
-                          position: 'absolute',
-                          bottom: '80px',
-                          left: 0,
-                          right: 0,
-                          marginLeft: 'auto',
-                          marginRight: 'auto',
-                          width: 'fit-content',
-                          maxWidth: '85%',
-                          background: 'rgba(0, 0, 0, 0.65)',
-                          padding: '4px 10px',
-                          borderRadius: '2px',
-                          color: '#ffffff',
-                          fontSize: '14px',
-                          fontWeight: 500,
-                          textAlign: 'center',
-                          zIndex: 8,
-                          pointerEvents: 'none',
-                          fontFamily: 'Helvetica, Arial, sans-serif',
-                          letterSpacing: '0.2px',
-                          textShadow: '0px 1px 2px rgba(0, 0, 0, 0.9)',
-                        }}
-                      >
-                        {activeCaption}
-                      </motion.div>
-                    )}
-
-                    {/* Live-stream-to-booking handoff overlay card */}
-                    {(() => {
-                      const matchedListing = travelVentureListings.find(l => {
-                        if (viewerLiveStream.username === 'nomad_vlogs') return l.id === 'list-2';
-                        if (viewerLiveStream.username === 'backpack_sam') return l.id === 'list-5';
-
-                        const streamLoc = viewerLiveStream.location || '';
-                        if (streamLoc) {
-                          return l.location.toLowerCase().includes(streamLoc.toLowerCase());
-                        }
-                        return false;
-                      }) || travelVentureListings.find(l => l.id === 'list-2');
-                      if (!matchedListing) return null;
-
-                      return showLiveFeaturedStay && (
-                        <motion.div
-                          initial={{ opacity: 0, x: -20 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ delay: 1 }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            playUISound('click');
-                            setViewerLiveStream(null); // Close the stream modal
-                            router.push(`/venture/listings/${matchedListing.id}`);
-                          }}
-                          style={{
-                            position: 'absolute',
-                            left: '20px',
-                            bottom: '85px',
-                            zIndex: 39,
-                            width: '240px',
-                            background: 'rgba(15, 11, 25, 0.85)',
-                            backdropFilter: 'blur(16px)',
-                            border: '1px solid rgba(255, 255, 255, 0.1)',
-                            borderRadius: '12px',
-                            padding: '10px',
-                            boxShadow: '0 10px 24px rgba(0, 0, 0, 0.5)',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '10px',
-                            transition: 'all 0.2s ease',
-                            textAlign: 'left'
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.background = 'rgba(15, 11, 25, 0.95)';
-                            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.25)';
-                            e.currentTarget.style.transform = 'translateY(-2px)';
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.background = 'rgba(15, 11, 25, 0.85)';
-                            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
-                            e.currentTarget.style.transform = 'translateY(0)';
-                          }}
-                        >
-                          {/* Close button on stay card */}
-                          <button
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setShowLiveFeaturedStay(false);
-                            }}
-                            style={{
-                              position: 'absolute',
-                              top: '-6px',
-                              right: '-6px',
-                              width: '18px',
-                              height: '18px',
-                              borderRadius: '50%',
-                              background: '#ef4444',
-                              border: '1px solid rgba(255,255,255,0.2)',
-                              color: 'white',
-                              fontSize: '10px',
-                              fontWeight: 700,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: 'pointer',
-                              boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-                              zIndex: 42
-                            }}
-                            title="Dismiss card"
-                          >
-                            &times;
-                          </button>
-
-                          <img src={matchedListing.image} alt="" style={{ width: '48px', height: '48px', borderRadius: '6px', objectFit: 'cover' }} />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <span style={{ fontSize: '8px', fontWeight: 800, color: '#ec4899', letterSpacing: '0.5px', textTransform: 'uppercase', display: 'block' }}>
-                              Featured Stay
-                            </span>
-                            <span style={{ fontSize: '10px', fontWeight: 700, color: 'white', display: 'block', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                              {matchedListing.name}
-                            </span>
-                            <span style={{ fontSize: '9px', color: 'rgba(255,255,255,0.6)', display: 'block' }}>
-                              {matchedListing.price.split(' ')[0]}/night
-                            </span>
-                          </div>
-                          <div style={{
-                            background: 'rgba(236,72,153,0.1)',
-                            border: '1px solid rgba(236,72,153,0.25)',
-                            borderRadius: '6px',
-                            padding: '4px 8px',
-                            color: '#ec4899',
-                            fontSize: '9px',
-                            fontWeight: 700,
-                            textTransform: 'uppercase',
-                          }}>
-                            Book
-                          </div>
-                        </motion.div>
-                      );
-                    })()}
-
-                    {/* Local Clicked Heart Particles */}
-                    {localHearts.map((heart) => (
-                      <motion.div
-                        key={heart.id}
-                        initial={{ opacity: 1, scale: 0.8, x: heart.x - 12, y: heart.y - 12 }}
-                        animate={{
-                          opacity: 0,
-                          scale: 1.4,
-                          y: heart.y - 120,
-                          x: heart.x - 12 + (Math.random() * 40 - 20)
-                        }}
-                        transition={{ duration: 1.2, ease: 'easeOut' }}
-                        style={{
-                          position: 'absolute',
-                          pointerEvents: 'none',
-                          zIndex: 5,
-                          color: heart.color
-                        }}
-                      >
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-                        </svg>
-                      </motion.div>
-                    ))}
-
-                    {/* Other Viewers Heart Particles */}
-                    {otherHearts.map((heart) => (
-                      <motion.div
-                        key={heart.id}
-                        initial={{ opacity: 1, scale: 0.6, bottom: '20px', left: `${heart.x}%` }}
-                        animate={{
-                          opacity: 0,
-                          scale: 1.2,
-                          bottom: '150px',
-                          left: `${heart.x + (Math.sin(Date.now() / 100) * 5)}%`
-                        }}
-                        transition={{ duration: 1.8, ease: 'easeOut' }}
-                        style={{
-                          position: 'absolute',
-                          pointerEvents: 'none',
-                          zIndex: 5,
-                          color: heart.color
-                        }}
-                      >
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-                        </svg>
-                      </motion.div>
-                    ))}
-
-                    {/* Float Open Chat Tab (When collapsed) */}
-                    {!isChatPanelOpen && (
-                      <motion.button
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIsChatPanelOpen(true);
-                          playUISound('open');
-                        }}
-                        style={{
-                          position: 'absolute',
-                          right: '16px',
-                          top: '16px',
-                          zIndex: 40,
-                          background: 'rgba(15, 11, 25, 0.75)',
-                          backdropFilter: 'blur(12px)',
-                          border: '1px solid rgba(255, 255, 255, 0.15)',
-                          borderRadius: '8px',
-                          padding: '8px 14px',
-                          color: 'var(--text-primary)',
-                          fontSize: '12px',
-                          fontWeight: 600,
-                          fontFamily: 'var(--font-sans)',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
-                        }}
-                        whileHover={{ scale: 1.03, background: 'rgba(255, 255, 255, 0.08)' }}
-                        whileTap={{ scale: 0.97 }}
-                      >
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                        </svg>
-                        Open Chat
-                      </motion.button>
-                    )}
-
-                    {/* Upgraded Video Player Controls Scrim */}
-                    <motion.div
-                      animate={{ opacity: showPlayerControls ? 1 : 0, y: showPlayerControls ? 0 : 8 }}
-                      transition={{ duration: 0.3, ease: 'easeInOut' }}
-                      style={{
-                        position: 'absolute',
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        background: 'linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.4) 60%, transparent 100%)',
-                        padding: '20px 24px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '12px',
-                        zIndex: 10,
-                        pointerEvents: showPlayerControls ? 'auto' : 'none'
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {/* Progress Seek Slider */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', width: '100%' }}>
-                        <input
-                          type="range"
-                          min="0"
-                          max="100"
-                          value={isLiveEdge ? 100 : playbackTime}
-                          onChange={(e) => handleProgressChange(parseFloat(e.target.value))}
-                          style={{
-                            width: '100%',
-                            height: '4px',
-                            accentColor: '#8b5cf6',
-                            background: 'rgba(255,255,255,0.2)',
-                            borderRadius: '2px',
-                            cursor: 'pointer',
-                            outline: 'none'
-                          }}
-                        />
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        {/* Left: Play/Pause, Volume, Live Badge */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                          {/* Play/Pause */}
-                          <button
-                            onClick={togglePlayPause}
-                            style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
-                          >
-                            {isVideoPlaying ? (
-                              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                                <rect x="6" y="4" width="4" height="16" rx="1" />
-                                <rect x="14" y="4" width="4" height="16" rx="1" />
-                              </svg>
-                            ) : (
-                              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                                <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                              </svg>
-                            )}
-                          </button>
-
-                          {/* Volume Control */}
-                          <div
-                            onMouseEnter={() => setIsVolumeHovered(true)}
-                            onMouseLeave={() => setIsVolumeHovered(false)}
-                            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-                          >
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (videoVolume > 0) {
-                                  setVideoVolume(0);
-                                  if (viewerVideoRef.current) viewerVideoRef.current.volume = 0;
-                                } else {
-                                  setVideoVolume(0.8);
-                                  if (viewerVideoRef.current) viewerVideoRef.current.volume = 0.8;
-                                }
-                                playUISound('click');
-                              }}
-                              style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
-                            >
-                              {videoVolume === 0 ? (
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                                  <line x1="23" y1="9" x2="17" y2="15"></line>
-                                  <line x1="17" y1="9" x2="23" y2="15"></line>
-                                </svg>
-                              ) : videoVolume < 0.5 ? (
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                                </svg>
-                              ) : (
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                                </svg>
-                              )}
-                            </button>
-
-                            <motion.div
-                              initial={{ width: 0, opacity: 0 }}
-                              animate={{
-                                width: isVolumeHovered ? 80 : 0,
-                                opacity: isVolumeHovered ? 1 : 0
-                              }}
-                              transition={{ duration: 0.2 }}
-                              style={{ overflow: 'hidden', display: 'flex', alignItems: 'center' }}
-                            >
-                              <input
-                                type="range"
-                                min="0"
-                                max="1"
-                                step="0.05"
-                                value={videoVolume}
-                                onChange={(e) => {
-                                  const vol = parseFloat(e.target.value);
-                                  setVideoVolume(vol);
-                                  if (viewerVideoRef.current) viewerVideoRef.current.volume = vol;
-                                }}
-                                style={{
-                                  width: '70px',
-                                  height: '4px',
-                                  accentColor: '#8b5cf6',
-                                  background: 'rgba(255,255,255,0.2)',
-                                  borderRadius: '2px',
-                                  cursor: 'pointer',
-                                  outline: 'none'
-                                }}
-                              />
-                            </motion.div>
-                          </div>
-
-                          {/* LIVE progress/live-edge indicator */}
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <button
-                              onClick={() => {
-                                setIsLiveEdge(true);
-                                setPlaybackTime(100);
-                                if (viewerVideoRef.current && viewerVideoRef.current.duration) {
-                                  viewerVideoRef.current.currentTime = viewerVideoRef.current.duration;
-                                }
-                                playUISound('click');
-                              }}
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                padding: 0,
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                              }}
-                            >
-                              <span style={{
-                                width: '6px',
-                                height: '6px',
-                                borderRadius: '50%',
-                                background: isLiveEdge ? '#ef4444' : '#94a3b8',
-                                display: 'inline-block',
-                                boxShadow: isLiveEdge ? '0 0 8px #ef4444' : 'none',
-                                transition: 'all 0.2s ease',
-                              }} />
-                              <span style={{
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                color: isLiveEdge ? 'white' : '#94a3b8',
-                                transition: 'all 0.2s ease',
-                              }}>
-                                LIVE
-                              </span>
-                            </button>
-                            <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.7)', fontFamily: 'monospace' }}>
-                              {formatOffset()}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Right: PiP, Settings (Gear), Fullscreen */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                          {/* Captions Toggle Button */}
-                          <button
-                            onClick={() => {
-                              setIsCaptionsEnabled(!isCaptionsEnabled);
-                              playUISound('click');
-                              showToast(!isCaptionsEnabled ? 'Captions enabled' : 'Captions disabled');
-                            }}
-                            style={{
-                              background: 'transparent',
-                              border: 'none',
-                              color: isCaptionsEnabled ? '#8b5cf6' : 'white',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              padding: 0,
-                              filter: isCaptionsEnabled ? 'drop-shadow(0 0 4px #8b5cf6)' : 'none',
-                              transition: 'all 0.2s ease',
-                            }}
-                            title="Toggle Captions"
-                          >
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <rect x="2" y="4" width="20" height="16" rx="2" ry="2" fill={isCaptionsEnabled ? 'rgba(139, 92, 246, 0.2)' : 'transparent'}></rect>
-                              <text x="5" y="14" fill="currentColor" fontSize="7" fontWeight="bold" fontFamily="monospace">CC</text>
-                            </svg>
-                          </button>
-
-                          {/* Settings selector (Gear icon) */}
-                          <div style={{ position: 'relative' }}>
-                            <button
-                              onClick={() => {
-                                setShowQualityMenu(!showQualityMenu);
-                                playUISound('click');
-                              }}
-                              style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
-                              title="Quality Settings"
-                            >
-                              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: showQualityMenu ? 'rotate(45deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }}>
-                                <circle cx="12" cy="12" r="3"></circle>
-                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.5 1z"></path>
-                              </svg>
-                            </button>
-
-                            <AnimatePresence>
-                              {showQualityMenu && (
-                                <motion.div
-                                  initial={{ opacity: 0, scale: 0.9, y: 10 }}
-                                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                                  exit={{ opacity: 0, scale: 0.9, y: 10 }}
-                                  style={{
-                                    position: 'absolute',
-                                    bottom: 'calc(100% + 12px)',
-                                    right: 0,
-                                    background: 'rgba(15, 11, 25, 0.95)',
-                                    backdropFilter: 'blur(16px)',
-                                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                                    borderRadius: '8px',
-                                    padding: '6px',
-                                    width: '100px',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: '2px',
-                                    zIndex: 100,
-                                  }}
-                                >
-                                  {qualityOptions.map(opt => (
-                                    <button
-                                      key={opt}
-                                      onClick={() => {
-                                        setVideoQuality(opt);
-                                        setShowQualityMenu(false);
-                                        playUISound('click');
-                                        showToast(`Switched quality to ${opt}`);
-                                      }}
-                                      style={{
-                                        background: videoQuality === opt ? 'rgba(139, 92, 246, 0.25)' : 'transparent',
-                                        border: 'none',
-                                        borderRadius: '4px',
-                                        color: 'white',
-                                        padding: '6px 8px',
-                                        fontSize: '11px',
-                                        fontWeight: 600,
-                                        textAlign: 'left',
-                                        cursor: 'pointer',
-                                        width: '100%',
-                                      }}
-                                    >
-                                      {opt}
-                                    </button>
-                                  ))}
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
-                          </div>
-
-                          {/* Fullscreen */}
-                          <button
-                            onClick={toggleFullscreen}
-                            style={{ background: 'transparent', border: 'none', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
-                            title="Fullscreen"
-                          >
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                    </motion.div>
-                  </div>
-
-                  {/* Footer stream details */}
-                  <div style={{ padding: '24px', background: 'rgba(9, 10, 16, 0.4)' }}>
-                    <h3 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 16px' }}>{viewerLiveStream.title}</h3>
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <div style={{ width: '42px', height: '42px', padding: '2px', background: 'var(--brand-gradient)', borderRadius: '50%' }}>
-                          <img src={viewerLiveStream.avatar} alt={viewerLiveStream.username} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover', border: '2px solid #090a10' }} />
-                        </div>
-
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <span style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-primary)' }}>{viewerLiveStream.username}</span>
-                            {viewerLiveStream.isVerified && (
-                              <svg width="13" height="13" viewBox="0 0 24 24" fill="#3b82f6">
-                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                              </svg>
-                            )}
-                          </div>
-                          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>245K Followers</span>
-                        </div>
-                      </div>
-
-                      {/* Interactive actions */}
-                      <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                        <style>{`
-                        @keyframes scan {
-                          0% { transform: translateY(0); opacity: 0; }
-                          50% { opacity: 0.8; }
-                          100% { transform: translateY(140px); opacity: 0; }
-                        }
-                      `}</style>
-                        <motion.button
-                          onClick={() => {
-                            const username = viewerLiveStream.username;
-                            const isFollowing = followedCreators.includes(username);
-                            playUISound('click');
-                            if (isFollowing) {
-                              setFollowedCreators(prev => prev.filter(name => name !== username));
-                              showToast(`Unfollowed @${username}`);
-                            } else {
-                              setFollowedCreators(prev => [...prev, username]);
-                              showToast(`Following @${username}! 💖`);
-                            }
-                          }}
-                          style={{
-                            position: 'relative',
-                            padding: '10px 20px',
-                            borderRadius: '10px',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            userSelect: 'none',
-                            outline: 'none',
-                            background: 'rgba(255, 255, 255, 0.08)',
-                            color: followedCreators.includes(viewerLiveStream.username) ? '#cbd5e1' : '#ffffff',
-                            boxShadow: followedCreators.includes(viewerLiveStream.username)
-                              ? '0 0px 0px rgba(0,0,0,0)'
-                              : '0 4px 12px rgba(236,72,153,0.3)',
-                            border: followedCreators.includes(viewerLiveStream.username)
-                              ? '1px solid rgba(255, 255, 255, 0.15)'
-                              : '1px solid transparent',
-                            overflow: 'hidden'
-                          }}
-                          whileHover={{
-                            scale: 1.04,
-                            boxShadow: followedCreators.includes(viewerLiveStream.username)
-                              ? '0 4px 12px rgba(255,255,255,0.05)'
-                              : '0 6px 16px rgba(236,72,153,0.5)',
-                          }}
-                          whileTap={{ scale: 0.96 }}
-                          transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                        >
-                          {/* Animatable gradient background layer */}
-                          <motion.div
-                            style={{
-                              position: 'absolute',
-                              inset: 0,
-                              background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
-                              zIndex: 0,
-                            }}
-                            animate={{
-                              opacity: followedCreators.includes(viewerLiveStream.username) ? 0 : 1
-                            }}
-                            transition={{ duration: 0.25 }}
-                          />
-
-                          {/* Content text/icons */}
-                          <span style={{ position: 'relative', zIndex: 1, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            {followedCreators.includes(viewerLiveStream.username) ? (
-                              <>
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#10b981' }}>
-                                  <polyline points="20 6 9 17 4 12" />
-                                </svg>
-                                Following
-                              </>
-                            ) : (
-                              'Follow Creator'
-                            )}
-                          </span>
-                        </motion.button>
-
-                        <div style={{ position: 'relative' }} ref={shareDropdownRef}>
-                          <motion.button
-                            style={{
-                              padding: '10px 16px',
-                              borderRadius: '10px',
-                              fontSize: '12px',
-                              fontWeight: 700,
-                              backgroundColor: showShareDropdown ? 'rgba(139, 92, 246, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                              border: showShareDropdown ? '1px solid rgba(139, 92, 246, 0.4)' : '1px solid rgba(255, 255, 255, 0.08)',
-                              color: 'var(--text-primary)',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              outline: 'none',
-                            }}
-                            onClick={() => {
-                              playUISound(showShareDropdown ? 'click' : 'open');
-                              setShowShareDropdown(!showShareDropdown);
-                            }}
-                            whileHover={{ scale: 1.04, backgroundColor: 'rgba(255,255,255,0.08)' }}
-                            whileTap={{ scale: 0.96 }}
-                            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                          >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <circle cx="18" cy="5" r="3" />
-                              <circle cx="6" cy="12" r="3" />
-                              <circle cx="18" cy="19" r="3" />
-                              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                            </svg>
-                            Share Stream
-                          </motion.button>
-
-                          <AnimatePresence>
-                            {showShareDropdown && (
-                              <motion.div
-                                variants={shareDropdownVariants}
-                                initial="collapsed"
-                                animate="expanded"
-                                exit="collapsed"
-                                style={{
-                                  position: 'absolute',
-                                  bottom: 'calc(100% + 12px)',
-                                  right: 0,
-                                  width: '290px',
-                                  background: 'rgba(15, 11, 25, 0.95)',
-                                  backdropFilter: 'blur(20px)',
-                                  border: '1px solid rgba(255, 255, 255, 0.1)',
-                                  borderRadius: '16px',
-                                  padding: '16px',
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  gap: '12px',
-                                  zIndex: 100,
-                                  transformOrigin: 'bottom right',
-                                  boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
-                                  overflow: 'hidden',
-                                }}
-                              >
-                                <AnimatePresence mode="wait">
-                                  {shareScreen === 'main' ? (
-                                    <motion.div
-                                      key="share-screen-main"
-                                      initial={{ opacity: 0, x: -10 }}
-                                      animate={{ opacity: 1, x: 0 }}
-                                      exit={{ opacity: 0, x: 10 }}
-                                      transition={{ duration: 0.15 }}
-                                      style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
-                                    >
-                                      {/* Header */}
-                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                        <span style={{
-                                          fontSize: '13px',
-                                          fontWeight: 700,
-                                          color: 'var(--text-primary)',
-                                          fontFamily: 'var(--font-sans)',
-                                        }}>
-                                          Share Stream
-                                        </span>
-                                      </div>
-
-                                      {/* Link Copy Field */}
-                                      <div style={{
-                                        display: 'flex',
-                                        gap: '8px',
-                                        alignItems: 'center'
-                                      }}>
-                                        <input
-                                          type="text"
-                                          readOnly
-                                          value={`https://traveholic.com/venture?creator=${viewerLiveStream.username}`}
-                                          style={{
-                                            background: 'rgba(255,255,255,0.03)',
-                                            border: '1px solid rgba(255, 255, 255, 0.08)',
-                                            color: 'var(--text-secondary)',
-                                            fontSize: '12px',
-                                            fontFamily: 'var(--font-sans)',
-                                            flex: 1,
-                                            outline: 'none',
-                                            padding: '8px 12px',
-                                            borderRadius: '8px',
-                                            textOverflow: 'ellipsis',
-                                          }}
-                                        />
-                                        <button
-                                          onClick={() => {
-                                            navigator.clipboard.writeText(`https://traveholic.com/venture?creator=${viewerLiveStream.username}`);
-                                            setIsCopied(true);
-                                            playUISound('tap');
-                                            showToast('Link copied to clipboard');
-                                            setTimeout(() => setIsCopied(false), 2000);
-                                          }}
-                                          style={{
-                                            background: 'rgba(255, 255, 255, 0.08)',
-                                            border: '1px solid rgba(255, 255, 255, 0.1)',
-                                            color: 'var(--text-primary)',
-                                            padding: '8px 12px',
-                                            borderRadius: '8px',
-                                            fontSize: '11px',
-                                            fontWeight: 600,
-                                            fontFamily: 'var(--font-sans)',
-                                            cursor: 'pointer',
-                                            transition: 'all 0.2s ease',
-                                            whiteSpace: 'nowrap',
-                                          }}
-                                          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.12)'; }}
-                                          onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'; }}
-                                        >
-                                          {isCopied ? 'Copied' : 'Copy'}
-                                        </button>
-                                      </div>
-
-                                      {/* Share channels */}
-                                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                                        <button
-                                          onClick={() => {
-                                            playUISound('click');
-                                            showToast('Sharing to Feed');
-                                            setTimeout(() => {
-                                              setViewerChatMessages(prev => [
-                                                ...prev,
-                                                {
-                                                  id: `chat-share-${Date.now()}`,
-                                                  user: 'System',
-                                                  text: `@${viewerLiveStream.username}'s stream link shared to Feed`,
-                                                  avatarColor: '#8b5cf6',
-                                                  isVerified: true
-                                                }
-                                              ]);
-                                            }, 600);
-                                          }}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            gap: '6px',
-                                            padding: '8px 10px',
-                                            background: 'rgba(255, 255, 255, 0.04)',
-                                            border: '1px solid rgba(255, 255, 255, 0.08)',
-                                            borderRadius: '8px',
-                                            cursor: 'pointer',
-                                            color: 'var(--text-primary)',
-                                            fontSize: '11px',
-                                            fontWeight: 600,
-                                            fontFamily: 'var(--font-sans)',
-                                            transition: 'all 0.2s ease',
-                                          }}
-                                          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'; }}
-                                          onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'; }}
-                                        >
-                                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#8b5cf6' }}>
-                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
-                                          </svg>
-                                          Share to Feed
-                                        </button>
-
-                                        <button
-                                          onClick={() => {
-                                            playUISound('click');
-                                            showToast('Opening X');
-                                            const shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(`Check out @${viewerLiveStream.username}'s awesome travel stream on Traveholic! https://traveholic.com/venture?creator=${viewerLiveStream.username}`)}`;
-                                            window.open(shareUrl, '_blank');
-                                          }}
-                                          style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            gap: '6px',
-                                            padding: '8px 10px',
-                                            background: 'rgba(255, 255, 255, 0.04)',
-                                            border: '1px solid rgba(255, 255, 255, 0.08)',
-                                            borderRadius: '8px',
-                                            cursor: 'pointer',
-                                            color: 'var(--text-primary)',
-                                            fontSize: '11px',
-                                            fontWeight: 600,
-                                            fontFamily: 'var(--font-sans)',
-                                            transition: 'all 0.2s ease',
-                                          }}
-                                          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'; }}
-                                          onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'; }}
-                                        >
-                                          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style={{ color: '#ffffff' }}>
-                                            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                                          </svg>
-                                          Share to X
-                                        </button>
-                                      </div>
-
-                                      {/* Direct Messages trigger button */}
-                                      <button
-                                        onClick={() => {
-                                          playUISound('click');
-                                          setShareScreen('messages');
-                                        }}
-                                        style={{
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          gap: '6px',
-                                          padding: '10px 14px',
-                                          background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
-                                          border: 'none',
-                                          borderRadius: '8px',
-                                          cursor: 'pointer',
-                                          color: '#ffffff',
-                                          fontSize: '12px',
-                                          fontWeight: 700,
-                                          fontFamily: 'var(--font-sans)',
-                                          transition: 'all 0.2s ease',
-                                          width: '100%'
-                                        }}
-                                        onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.9'; }}
-                                        onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; }}
-                                      >
-                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: '#ffffff' }}>
-                                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                                        </svg>
-                                        Send to Messages
-                                      </button>
-                                    </motion.div>
-                                  ) : (
-                                    <motion.div
-                                      key="share-screen-messages"
-                                      initial={{ opacity: 0, x: 10 }}
-                                      animate={{ opacity: 1, x: 0 }}
-                                      exit={{ opacity: 0, x: -10 }}
-                                      transition={{ duration: 0.15 }}
-                                      style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
-                                    >
-                                      {/* Header with back button */}
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                        <button
-                                          onClick={() => {
-                                            playUISound('click');
-                                            setShareScreen('main');
-                                          }}
-                                          style={{
-                                            background: 'transparent',
-                                            color: 'rgba(255,255,255,0.6)',
-                                            cursor: 'pointer',
-                                            fontFamily: 'var(--font-sans)',
-                                            fontSize: '11px',
-                                            padding: '2px 6px',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            gap: '4px',
-                                            borderRadius: '4px',
-                                            border: '1px solid rgba(255,255,255,0.1)'
-                                          }}
-                                          onMouseEnter={(e) => { e.currentTarget.style.color = '#fff'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.2)'; }}
-                                          onMouseLeave={(e) => { e.currentTarget.style.color = 'rgba(255,255,255,0.6)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'; }}
-                                        >
-                                          &larr; Back
-                                        </button>
-                                        <span style={{
-                                          fontSize: '12px',
-                                          fontWeight: 700,
-                                          color: '#8b5cf6',
-                                          fontFamily: 'var(--font-sans)',
-                                        }}>
-                                          Send to Messages
-                                        </span>
-                                      </div>
-
-                                      {/* List of buddy conversations */}
-                                      <div style={{
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        gap: '6px',
-                                        maxHeight: '180px',
-                                        overflowY: 'auto',
-                                        paddingRight: '2px'
-                                      }}>
-                                        {Object.keys(conversations).map((buddy) => {
-                                          const buddyLabel = buddy.split('_')[1] || buddy;
-                                          return (
-                                            <button
-                                              key={buddy}
-                                              onClick={() => {
-                                                playUISound('click');
-                                                const newMsg = {
-                                                  sender: 'me' as const,
-                                                  text: `Check out this stream! https://traveholic.com/venture?creator=${viewerLiveStream.username}`,
-                                                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                                                };
-                                                setConversations(prev => ({
-                                                  ...prev,
-                                                  [buddy]: [...(prev[buddy] || []), newMsg]
-                                                }));
-                                                showToast(`Transmitted to @${buddyLabel}`);
-                                                setShowShareDropdown(false);
-                                              }}
-                                              style={{
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: '10px',
-                                                padding: '8px 10px',
-                                                background: 'rgba(255, 255, 255, 0.03)',
-                                                border: '1px solid rgba(255, 255, 255, 0.06)',
-                                                borderRadius: '8px',
-                                                cursor: 'pointer',
-                                                color: '#ffffff',
-                                                textAlign: 'left',
-                                                width: '100%',
-                                                transition: 'all 0.2s ease',
-                                              }}
-                                              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(139, 92, 246, 0.08)'; e.currentTarget.style.borderColor = 'rgba(139, 92, 246, 0.2)'; }}
-                                              onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.03)'; e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.06)'; }}
-                                            >
-                                              <div style={{
-                                                width: '24px',
-                                                height: '24px',
-                                                borderRadius: '50%',
-                                                background: 'var(--brand-gradient)',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                fontSize: '10px',
-                                                fontWeight: 'bold',
-                                                color: 'white',
-                                                textTransform: 'uppercase'
-                                              }}>
-                                                {buddyLabel[0]}
-                                              </div>
-                                              <span style={{ fontSize: '12px', fontFamily: 'var(--font-sans)', fontWeight: 600 }}>
-                                                @{buddyLabel}
-                                              </span>
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                    </motion.div>
-                                  )}
-                                </AnimatePresence>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </div>
-
-                        {/* Tappable Likes Reaction Count Affordance */}
-                        <motion.button
-                          onClick={() => {
-                            setReactionCount(prev => prev + 1);
-                            playUISound('tap');
-                            if (videoContainerRef.current) {
-                              const rect = videoContainerRef.current.getBoundingClientRect();
-                              const x = rect.width / 2;
-                              const y = rect.height / 2;
-                              const colors = ['#ec4899', '#f43f5e', '#ef4444', '#a855f7', '#3b82f6'];
-                              const randomColor = colors[Math.floor(Math.random() * colors.length)];
-                              const heartId = Date.now() + Math.random();
-                              setLocalHearts(prev => [...prev, { id: heartId, x, y, color: randomColor }]);
-                              setTimeout(() => {
-                                setLocalHearts(prev => prev.filter(h => h.id !== heartId));
-                              }, 1500);
-                            }
-                          }}
-                          style={{
-                            padding: '10px 16px',
-                            borderRadius: '10px',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            background: 'rgba(236, 72, 153, 0.1)',
-                            border: '1px solid rgba(236, 72, 153, 0.25)',
-                            color: '#ec4899',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                          }}
-                          whileHover={{ scale: 1.04, background: 'rgba(236, 72, 153, 0.15)' }}
-                          whileTap={{ scale: 0.96 }}
-                          transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                        >
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-                          </svg>
-                          <span>{reactionCount}</span>
-                        </motion.button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* RIGHT COLUMN: LIVE CHAT */}
-                <motion.div
-                  animate={{ width: isChatPanelOpen ? '345px' : '0px' }}
-                  transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                  style={{
-                    flexShrink: 0,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    height: '100%',
-                    background: 'rgba(7, 8, 14, 0.4)',
-                    borderLeft: isChatPanelOpen ? '1px solid rgba(255, 255, 255, 0.08)' : 'none',
-                    overflow: 'hidden',
-                    position: 'relative'
-                  }}
-                >
-                  {/* Chat Header */}
-                  <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', minWidth: '345px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-title)' }}>Live Chat</span>
-                      <div
-                        onMouseEnter={() => setIsAutoTooltipHovered(true)}
-                        onMouseLeave={() => setIsAutoTooltipHovered(false)}
-                        style={{ position: 'relative', display: 'inline-block' }}
-                      >
-                        <span
-                          onClick={() => {
-                            setIsAutoScrollActive(!isAutoScrollActive);
-                            playUISound('click');
-                            showToast(isAutoScrollActive ? 'Auto-scroll disabled' : 'Auto-scroll enabled');
-                          }}
-                          style={{
-                            fontSize: '9px',
-                            background: isAutoScrollActive ? 'rgba(139, 92, 246, 0.15)' : 'rgba(255,255,255,0.08)',
-                            color: isAutoScrollActive ? '#a855f7' : 'var(--text-muted)',
-                            padding: '2px 6px',
-                            borderRadius: '4px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            border: isAutoScrollActive ? '1px solid rgba(139, 92, 246, 0.3)' : '1px solid transparent',
-                            userSelect: 'none',
-                            transition: 'all 0.2s ease'
-                          }}
-                        >
-                          AUTO
-                        </span>
-                        {/* Tooltip floating below button */}
-                        <div style={{
-                          position: 'absolute',
-                          top: 'calc(100% + 8px)',
-                          left: '50%',
-                          transform: 'translateX(-50%)',
-                          width: '180px',
-                          padding: '6px 10px',
-                          background: 'rgba(15, 11, 25, 0.95)',
-                          backdropFilter: 'blur(12px)',
-                          border: '1px solid rgba(255, 255, 255, 0.1)',
-                          color: 'var(--text-primary)',
-                          fontSize: '11px',
-                          fontWeight: 500,
-                          borderRadius: '6px',
-                          boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
-                          opacity: isAutoTooltipHovered ? 1 : 0,
-                          pointerEvents: 'none',
-                          transition: 'opacity 0.2s ease',
-                          zIndex: 100,
-                          textAlign: 'center',
-                          lineHeight: '1.4',
-                          fontFamily: 'var(--font-sans)'
-                        }}>
-                          {isAutoScrollActive ? 'Auto-scroll to latest messages active' : 'Auto-scroll disabled (click to enable)'}
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setIsChatPanelOpen(false);
-                        playUISound('click');
-                      }}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--text-muted)',
-                        cursor: 'pointer',
-                        padding: '4px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        borderRadius: '4px',
-                        transition: 'all 0.2s ease',
-                      }}
-                      onMouseEnter={(e) => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-muted)'; e.currentTarget.style.background = 'transparent'; }}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="11 17 6 12 11 7"></polyline>
-                        <polyline points="18 17 13 12 18 7"></polyline>
-                      </svg>
-                    </button>
-                  </div>
-
-                  {/* Messages Scroll Box */}
-                  <div
-                    ref={chatScrollRef}
-                    style={{ flex: 1, padding: '20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px', minWidth: '345px' }}
-                  >
-                    {viewerChatMessages.map(msg => (
-                      <div key={msg.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '12px', lineHeight: '1.4' }}>
-                        <div style={{ flexShrink: 0 }}>
-                          {renderAvatar(msg.user, 20)}
-                        </div>
-                        <div style={{ minWidth: 0 }}>
-                          <span style={{ fontWeight: 800, color: 'rgba(255,255,255,0.9)', marginRight: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                            {msg.user}
-                            {msg.isVerified && (
-                              <svg width="10" height="10" viewBox="0 0 24 24" fill="#3b82f6">
-                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                              </svg>
-                            )}
-                          </span>
-                          <span style={{ color: 'var(--text-secondary)', wordBreak: 'break-word' }}>{msg.text}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Message sender Input Box */}
-                  <div style={{ padding: '16px 20px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', minWidth: '345px' }}>
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (!viewerChatMessageInput.trim()) return;
-
-                        setViewerChatMessages((prev: any[]) => [
-                          ...prev,
-                          {
-                            id: `chat-user-${Date.now()}`,
-                            user: `@${(user as any)?.username || 'traveler_me'}`,
-                            text: viewerChatMessageInput,
-                            avatarColor: 'var(--primary)',
-                            isVerified: true
-                          }
-                        ]);
-                        setViewerChatMessageInput('');
-                      }}
-                      style={{ display: 'flex', gap: '8px' }}
-                    >
-                      <input
-                        type="text"
-                        className="comment-input"
-                        placeholder="Chat with everyone..."
-                        value={viewerChatMessageInput}
-                        onChange={(e) => setViewerChatMessageInput(e.target.value)}
-                        style={{ flex: 1, padding: '10px 14px', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.08)', background: 'rgba(255,255,255,0.02)', outline: 'none', color: 'white', fontSize: '12px' }}
-                      />
-                      <button
-                        type="submit"
-                        style={{
-                          background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
-                          color: 'white',
-                          border: 'none',
-                          padding: '0 16px',
-                          borderRadius: '8px',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        Send
-                      </button>
-                    </form>
-                  </div>
-                </motion.div>
-
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* Logout Confirmation Dialog (YouTube/Traveholic style) */}
         <AnimatePresence>
@@ -12082,7 +8697,7 @@ export default function Home() {
                     style={{
                       flex: 1,
                       padding: '10px 16px',
-                      background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
+                      background: 'linear-gradient(135deg, #1d6fd1 0%, #ff7a59 100%)',
                       border: 'none',
                       borderRadius: '8px',
                       color: '#ffffff',
@@ -12090,7 +8705,7 @@ export default function Home() {
                       fontWeight: 700,
                       cursor: 'pointer',
                       fontFamily: 'var(--font-sans)',
-                      boxShadow: '0 4px 12px rgba(236, 72, 153, 0.2)',
+                      boxShadow: '0 4px 12px rgba(29, 111, 209, 0.2)',
                       transition: 'all 0.2s ease',
                     }}
                     onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
@@ -12104,305 +8719,6 @@ export default function Home() {
           )}
         </AnimatePresence>
 
-        {/* Venture Listing Details & Booking Modal */}
-        <AnimatePresence>
-          {selectedBookingListing && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(5, 6, 12, 0.8)',
-                backdropFilter: 'blur(12px)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                zIndex: 10000,
-              }}
-              onClick={() => setSelectedBookingListing(null)}
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  width: '90%',
-                  maxWidth: '440px',
-                  background: 'rgba(15, 17, 28, 0.95)',
-                  backdropFilter: 'blur(20px)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  borderRadius: '20px',
-                  overflow: 'hidden',
-                  boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
-                }}
-              >
-                {/* Image Banner */}
-                <div style={{
-                  height: '180px',
-                  backgroundImage: `url(${selectedBookingListing.image})`,
-                  backgroundSize: 'cover',
-                  backgroundPosition: 'center',
-                  position: 'relative'
-                }}>
-                  <div style={{
-                    position: 'absolute',
-                    inset: 0,
-                    background: 'linear-gradient(to bottom, transparent 40%, rgba(15, 17, 28, 0.95) 100%)'
-                  }} />
-                  <button
-                    onClick={() => setSelectedBookingListing(null)}
-                    style={{
-                      position: 'absolute',
-                      top: '16px',
-                      right: '16px',
-                      width: '28px',
-                      height: '28px',
-                      borderRadius: '50%',
-                      background: 'rgba(0, 0, 0, 0.5)',
-                      border: '1px solid rgba(255,255,255,0.1)',
-                      color: '#fff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <line x1="18" y1="6" x2="6" y2="18"></line>
-                      <line x1="6" y1="6" x2="18" y2="18"></line>
-                    </svg>
-                  </button>
-                </div>
-
-                {/* Body Details */}
-                <div style={{ padding: '20px 24px 24px' }}>
-                  <span style={{ fontSize: '10px', fontWeight: 800, color: '#ec4899', letterSpacing: '1px', textTransform: 'uppercase' }}>
-                    Verified Listing &bull; {selectedBookingListing.category}
-                  </span>
-                  <h3 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-primary)', margin: '4px 0 8px 0', fontFamily: 'var(--font-title)' }}>
-                    {selectedBookingListing.name}
-                  </h3>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="#f59e0b" stroke="none">
-                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                    </svg>
-                    <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{selectedBookingListing.rating}</span>
-                    <span>({selectedBookingListing.reviewsCount} reviews)</span>
-                    <span>&bull;</span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" />
-                        <circle cx="12" cy="10" r="3" />
-                      </svg>
-                      {selectedBookingListing.location}
-                    </span>
-                  </div>
-
-                  <div style={{
-                    height: '1px',
-                    background: 'rgba(255,255,255,0.06)',
-                    margin: '16px 0'
-                  }} />
-
-                  {/* Booking Inputs */}
-                  <div style={{ display: 'flex', gap: '12px', marginBottom: '20px' }}>
-                    <div style={{ flex: 1 }}>
-                      <label style={{ display: 'block', fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '6px' }}>Check In</label>
-                      <input
-                        type="date"
-                        value={bookingDates.checkIn}
-                        onChange={(e) => setBookingDates(prev => ({ ...prev, checkIn: e.target.value }))}
-                        style={{
-                          width: '100%',
-                          background: 'rgba(255,255,255,0.03)',
-                          border: '1px solid rgba(255,255,255,0.08)',
-                          borderRadius: '8px',
-                          padding: '8px 10px',
-                          color: 'white',
-                          fontSize: '12px',
-                          outline: 'none'
-                        }}
-                      />
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <label style={{ display: 'block', fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '6px' }}>Check Out</label>
-                      <input
-                        type="date"
-                        value={bookingDates.checkOut}
-                        onChange={(e) => setBookingDates(prev => ({ ...prev, checkOut: e.target.value }))}
-                        style={{
-                          width: '100%',
-                          background: 'rgba(255,255,255,0.03)',
-                          border: '1px solid rgba(255,255,255,0.08)',
-                          borderRadius: '8px',
-                          padding: '8px 10px',
-                          color: 'white',
-                          fontSize: '12px',
-                          outline: 'none'
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Price Display */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                    <div>
-                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Estimated Price</span>
-                      <div style={{ fontSize: '18px', fontWeight: 800, color: '#ec4899' }}>
-                        {selectedBookingListing.price}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '20px', color: '#10b981', fontSize: '11px', fontWeight: 600 }}>
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                      Available
-                    </div>
-                  </div>
-
-                  {/* CTA Buttons */}
-                  <div style={{ display: 'flex', gap: '12px' }}>
-                    <button
-                      onClick={() => {
-                        playUISound('click');
-                        setSelectedBookingListing(null);
-                        router.push(`/venture/listings/${selectedBookingListing.id}`);
-                      }}
-                      style={{
-                        flex: 1,
-                        padding: '12px',
-                        background: 'rgba(255, 255, 255, 0.05)',
-                        border: '1px solid rgba(255, 255, 255, 0.08)',
-                        borderRadius: '10px',
-                        color: 'var(--text-primary)',
-                        fontSize: '12px',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.2s ease',
-                        textAlign: 'center'
-                      }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.1)'}
-                      onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)'}
-                    >
-                      View Details
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        playUISound('click');
-                        setShowBookingSuccess(true);
-                        setSelectedBookingListing(null);
-                      }}
-                      style={{
-                        flex: 1.5,
-                        padding: '12px',
-                        background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
-                        border: 'none',
-                        borderRadius: '10px',
-                        color: '#ffffff',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        boxShadow: '0 4px 12px rgba(236, 72, 153, 0.2)',
-                        transition: 'all 0.2s ease',
-                      }}
-                      onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
-                      onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
-                    >
-                      Book Stay Now
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Booking Success Dialog */}
-        <AnimatePresence>
-          {showBookingSuccess && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(5, 6, 12, 0.8)',
-                backdropFilter: 'blur(12px)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                zIndex: 10001,
-              }}
-              onClick={() => setShowBookingSuccess(false)}
-            >
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                style={{
-                  width: '90%',
-                  maxWidth: '380px',
-                  background: 'rgba(15, 17, 28, 0.95)',
-                  backdropFilter: 'blur(20px)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  borderRadius: '20px',
-                  padding: '24px',
-                  textAlign: 'center',
-                  boxShadow: '0 20px 48px rgba(0, 0, 0, 0.5)',
-                }}
-              >
-                <div style={{
-                  width: '56px',
-                  height: '56px',
-                  borderRadius: '50%',
-                  background: 'rgba(16, 185, 129, 0.1)',
-                  color: '#10b981',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 16px auto',
-                }}>
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                </div>
-
-                <h3 style={{ fontSize: '18px', fontWeight: 800, color: 'white', margin: '0 0 8px 0', fontFamily: 'var(--font-title)' }}>
-                  Booking Request Sent!
-                </h3>
-                <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 24px 0', lineHeight: '1.5' }}>
-                  Your request has been successfully transmitted to the Venture. You will receive a confirmation message under your Chats once they approve the stay.
-                </p>
-
-                <button
-                  onClick={() => {
-                    setShowBookingSuccess(false);
-                    playUISound('click');
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                    borderRadius: '10px',
-                    color: 'white',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Back to Feed
-                </button>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* Destination Venture Hub Modal */}
         <AnimatePresence>
@@ -12483,7 +8799,7 @@ export default function Home() {
                   </button>
 
                   <div style={{ position: 'absolute', bottom: '16px', left: '24px' }}>
-                    <span style={{ fontSize: '10px', fontWeight: 800, color: '#ec4899', letterSpacing: '1px', textTransform: 'uppercase' }}>
+                    <span style={{ fontSize: '10px', fontWeight: 800, color: '#1d6fd1', letterSpacing: '1px', textTransform: 'uppercase' }}>
                       Destination Hub &bull; {selectedExploreDestination.category}
                     </span>
                     <h3 style={{ fontSize: '24px', fontWeight: 800, color: 'white', margin: '4px 0 0 0', fontFamily: 'var(--font-title)' }}>
@@ -12511,7 +8827,7 @@ export default function Home() {
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       cursor: 'pointer',
-                      boxShadow: '0 8px 24px rgba(236,72,153,0.35)',
+                      boxShadow: '0 8px 24px rgba(29, 111, 209,0.35)',
                       border: '1px solid rgba(255, 255, 255, 0.1)',
                       textAlign: 'left'
                     }}
@@ -12519,7 +8835,7 @@ export default function Home() {
                     <div>
                       <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 800 }}>Plan your trip to {selectedExploreDestination.name.split(',')[0]}</h4>
                       <p style={{ margin: '4px 0 0', fontSize: '10px', color: 'rgba(255, 255, 255, 0.8)' }}>
-                        AI-generated itineraries, document visa guidelines, flight comparisons & budgets.
+                        A day-by-day plan from real places, routes and Travora businesses, with a budget you can check.
                       </p>
                     </div>
                     <span style={{ fontSize: '12px', fontWeight: 800, whiteSpace: 'nowrap' }}>Plan This Trip &rarr;</span>
@@ -12528,84 +8844,38 @@ export default function Home() {
                   {/* Section 1: Where to Stay (Ventures) */}
                   <div>
                     <h4 style={{ fontSize: '14px', fontWeight: 800, color: 'white', margin: '0 0 12px 0', fontFamily: 'var(--font-title)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: '#ec4899' }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: '#1d6fd1' }}>
                         <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
                         <polyline points="9 22 9 12 15 12 15 22"></polyline>
                       </svg>
-                      Where to Stay (Verified Ventures)
+                      Where to stay
                     </h4>
 
-                    {(() => {
-                      const matchedListings = travelVentureListings.filter(l =>
-                        selectedExploreDestination.name.toLowerCase().includes(l.location.split(',')[0].toLowerCase()) ||
-                        l.location.toLowerCase().includes(selectedExploreDestination.name.split(',')[0].toLowerCase())
-                      );
-
-                      if (matchedListings.length === 0) {
-                        return (
-                          <div style={{ padding: '16px', borderRadius: '12px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12px' }}>
-                            No verified properties listed at this destination yet. Check back soon!
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                          {matchedListings.map(listing => (
-                            <div
-                              key={listing.id}
-                              style={{
-                                display: 'flex',
-                                gap: '12px',
-                                padding: '12px',
-                                background: 'rgba(255, 255, 255, 0.03)',
-                                border: '1px solid rgba(255, 255, 255, 0.06)',
-                                borderRadius: '12px',
-                                alignItems: 'center'
-                              }}
-                            >
-                              <img src={listing.image} alt={listing.name} style={{ width: '70px', height: '70px', borderRadius: '8px', objectFit: 'cover' }} />
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <h5 style={{ fontSize: '12px', fontWeight: 700, color: 'white', margin: '0 0 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                  {listing.name}
-                                </h5>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                                  <span>{listing.category}</span>
-                                  <span>&bull;</span>
-                                  <span style={{ color: '#f59e0b' }}>★ {listing.rating}</span>
-                                </div>
-                                <span style={{ fontSize: '12px', fontWeight: 800, color: '#ec4899' }}>{listing.price}</span>
-                              </div>
-                              <button
-                                onClick={() => {
-                                  setSelectedBookingListing(listing);
-                                  setSelectedExploreDestination(null);
-                                  playUISound('click');
-                                }}
-                                style={{
-                                  padding: '8px 14px',
-                                  background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
-                                  border: 'none',
-                                  borderRadius: '8px',
-                                  color: '#ffffff',
-                                  fontSize: '11px',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                Book
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    })()}
+                    <div style={{ display: 'grid', gap: '8px', padding: '14px', borderRadius: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                      <span>Verified hotels, restaurants and agencies on Travora appear in your trip plan, with their real ratings and prices.</span>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/trip-planner/${encodeURIComponent(selectedExploreDestination.name.split(',')[0].trim().toLowerCase())}`)}
+                          style={{ minHeight: '40px', padding: '0 14px', borderRadius: '10px', border: 'none', background: 'var(--primary)', color: '#ffffff', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}
+                        >
+                          Plan a trip here
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => router.push('/businesses')}
+                          style={{ minHeight: '40px', padding: '0 14px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.15)', background: 'transparent', color: 'inherit', fontWeight: 700, fontSize: '12px', cursor: 'pointer' }}
+                        >
+                          Browse verified businesses
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Section 2: Vlogs / Traveler Posts from this Destination */}
                   <div>
                     <h4 style={{ fontSize: '14px', fontWeight: 800, color: 'white', margin: '0 0 12px 0', fontFamily: 'var(--font-title)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: '#8b5cf6' }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: '#ff7a59' }}>
                         <polygon points="23 7 16 12 23 17 23 7"></polygon>
                         <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
                       </svg>
@@ -12678,119 +8948,7 @@ export default function Home() {
           )}
         </AnimatePresence>
 
-        {/* Custom Delete Trip Confirmation Modal */}
-        <AnimatePresence>
-          {deletingTripId && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(5, 6, 12, 0.85)',
-                backdropFilter: 'blur(16px)',
-                zIndex: 100000,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-              onClick={() => setDeletingTripId(null)}
-            >
-              <motion.div
-                initial={{ scale: 0.95, opacity: 0, y: 20 }}
-                animate={{ scale: 1, opacity: 1, y: 0 }}
-                exit={{ scale: 0.95, opacity: 0, y: 20 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                style={{
-                  width: '90%',
-                  maxWidth: '400px',
-                  background: 'rgba(19, 21, 36, 0.95)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  borderRadius: '24px',
-                  padding: '32px 24px',
-                  boxShadow: '0 25px 50px rgba(0, 0, 0, 0.5)',
-                  textAlign: 'center'
-                }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* Trash Icon Shield */}
-                <div style={{
-                  width: '56px',
-                  height: '56px',
-                  background: 'rgba(239, 68, 68, 0.1)',
-                  border: '1px solid rgba(239, 68, 68, 0.25)',
-                  color: '#ef4444',
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '22px',
-                  margin: '0 auto 20px'
-                }}>
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="3 6 5 6 21 6" />
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    <line x1="10" y1="11" x2="10" y2="17" />
-                    <line x1="14" y1="11" x2="14" y2="17" />
-                  </svg>
-                </div>
-
-                <h3 style={{ fontSize: '18px', fontWeight: 800, margin: '0 0 8px 0', color: 'white', fontFamily: 'var(--font-title)' }}>
-                  Delete Trip Plan?
-                </h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '13px', lineHeight: 1.5, margin: '0 0 28px 0' }}>
-                  Are you sure you want to remove this saved itinerary? This action will permanently discard all flight and lodging details.
-                </p>
-
-                <div style={{ display: 'flex', gap: '12px' }}>
-                  <button
-                    onClick={() => setDeletingTripId(null)}
-                    style={{
-                      flex: 1,
-                      padding: '12px 16px',
-                      background: 'rgba(255,255,255,0.05)',
-                      border: '1px solid rgba(255,255,255,0.08)',
-                      borderRadius: '10px',
-                      color: 'white',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      transition: 'all 0.2s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'}
-                    onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.05)'}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => {
-                      deletePlannedTrip(deletingTripId);
-                      setDeletingTripId(null);
-                    }}
-                    style={{
-                      flex: 1.2,
-                      padding: '12px 16px',
-                      background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)',
-                      border: 'none',
-                      borderRadius: '10px',
-                      color: 'white',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      boxShadow: '0 4px 12px rgba(239, 68, 68, 0.25)',
-                      transition: 'all 0.2s'
-                    }}
-                    onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-1px)'}
-                    onMouseLeave={(e) => e.currentTarget.style.transform = 'translateY(0)'}
-                  >
-                    Delete Plan
-                  </button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        
 
         {/* Suggested Creators Grid Modal Overlay */}
         {showSuggestedModal && (
@@ -12876,65 +9034,6 @@ export default function Home() {
           </div>
         )}
 
-        {/* Floating PiP Live Stream Player (Moved outside app-container to prevent clipping) */}
-        {(streamStatus === 'connecting' || streamStatus === 'live') && activeTab !== 'live-dashboard' && (
-          <div 
-            style={{
-              position: 'fixed',
-              bottom: '150px',
-              right: '24px',
-              width: '280px',
-              backgroundColor: 'var(--card-bg)',
-              borderRadius: '12px',
-              boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
-              border: '2px solid var(--primary)',
-              overflow: 'hidden',
-              zIndex: 2147483647,
-              display: 'flex',
-              flexDirection: 'column'
-            }}
-          >
-            <div style={{ position: 'relative', height: '150px', background: 'var(--input-bg)' }}>
-              {liveSource === 'webcam' && streamStatus === 'live' ? (
-                <video ref={pipVideoRef} autoPlay playsInline muted style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : liveThumbnail ? (
-                 <img src={liveThumbnail} alt="Live Stream" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                 <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-                    No Camera
-                 </div>
-              )}
-              <div style={{ position: 'absolute', top: '8px', left: '8px', background: 'var(--brand-gradient)', color: 'white', padding: '2px 8px', borderRadius: '4px', fontSize: '10px', fontWeight: 800, textTransform: 'uppercase' }}>
-                {streamStatus === 'connecting' ? 'CONNECTING...' : 'LIVE'}
-              </div>
-            </div>
-            <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {liveTitle || 'Untitled Stream'}
-              </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button 
-                  onClick={() => setActiveTab('live-dashboard')} 
-                  style={{ flex: 1, padding: '8px', background: 'var(--brand-gradient)', color: 'white', border: 'none', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
-                >
-                  Return
-                </button>
-                <button 
-                  onClick={() => {
-                    if(confirm('Are you sure you want to end this live stream?')) {
-                      setStreamStatus('idle');
-                      setLiveTitle('');
-                      setLiveStep(1);
-                    }
-                  }} 
-                  style={{ padding: '8px 12px', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.2)', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
-                >
-                  End
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </>
     );
   }
@@ -12944,7 +9043,7 @@ export default function Home() {
       {showSplash && (
         <div className={`splash-container ${fadeClass}`}>
           <div className="splash-logo-wrapper" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <Logo theme={theme} width={130} showText={true} />
+            <Logo theme={theme} width={150} showText={true} animated />
             <div className="splash-progress-bar">
               <div className="splash-progress-line" />
             </div>
@@ -12961,7 +9060,7 @@ export default function Home() {
 
         {/* --- LEFT PANEL: Branding & Visual Showcase --- */}
         <div className="left-pane">
-          <Logo theme={theme} width={120} />
+          <Logo theme={theme} width={150} animated />
           <h2 className="left-brand-text">
             See everyday moments from your <span className="gradient-text">travel buddies</span>.
           </h2>
@@ -13072,7 +9171,7 @@ export default function Home() {
 
             {/* Logo Header (re-appears at top of form) */}
             <div className="logo-header">
-              <Logo theme={theme} width={90} />
+              <Logo theme={theme} width={150} animated />
             </div>
 
             {/* --- Sign In / Sign Up Forms View --- */}
@@ -13086,7 +9185,7 @@ export default function Home() {
                 /* --- FORGOT PASSWORD VIEW --- */
                 <form onSubmit={handleSubmit}>
                   <h2 className="form-title" style={{ textAlign: 'left', marginBottom: '4px' }}>Reset Password</h2>
-                  <p className="form-subtitle" style={{ textAlign: 'left', marginBottom: '24px' }}>Enter your email address and we'll generate a link to get back into your account.</p>
+                  <p className="form-subtitle" style={{ textAlign: 'left', marginBottom: '24px' }}>Enter your email address and we&apos;ll generate a link to get back into your account.</p>
 
                   <div className="form-group">
                     <div className="form-input-container">
@@ -13240,246 +9339,12 @@ export default function Home() {
                   <button
                     type="button"
                     className="btn-outline"
-                    onClick={() => {
-                      setFormMode('signup');
-                      setErrorMsg('');
-                      setSuccessMsg('');
-                      setPassword(''); // Clear shared password state
-                    }}
+                    onClick={() => router.push(showAddAccount ? '/signup?add=1' : '/signup')}
                   >
                     Create new account
                   </button>
                 </form>
-              ) : (
-                /* --- SIGN UP VIEW --- */
-                <form onSubmit={handleSubmit}>
-                  <h2 className="form-title" style={{ textAlign: 'left', marginBottom: '4px' }}>Get started on Travora</h2>
-                  <p className="form-subtitle" style={{ textAlign: 'left', marginBottom: '24px' }}>Sign up to see photos and videos from your friends.</p>
-
-                  {/* Traveller vs Venture Sub-tabs */}
-                  <div className="tabs-container" style={{ marginBottom: '16px' }}>
-                    <button
-                      type="button"
-                      className={`tab-btn ${userRole === 'traveller' ? 'active' : ''}`}
-                      onClick={() => { setUserRole('traveller'); setErrorMsg(''); }}
-                    >
-                      Traveller
-                    </button>
-                    <button
-                      type="button"
-                      className={`tab-btn ${userRole === 'business' ? 'active' : ''}`}
-                      onClick={() => { setUserRole('business'); setErrorMsg(''); }}
-                    >
-                      Ventures
-                    </button>
-                  </div>
-
-                  {/* 1. Email and Phone */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <div className="form-input-container">
-                        <input
-                          type="email"
-                          name="signup-email-new"
-                          className="form-input"
-                          placeholder="Email address"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          required
-                          autoComplete="off"
-                        />
-                      </div>
-                    </div>
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <div className="form-input-container">
-                        <input
-                          type="tel"
-                          name="signup-phone-new"
-                          className="form-input"
-                          placeholder="Phone number"
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          required
-                          pattern="\d{10}"
-                          title="10-digit phone number"
-                          autoComplete="off"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Honeypots to trap browser autofill */}
-                  <div style={{ position: 'absolute', opacity: 0, zIndex: -1, pointerEvents: 'none' }} aria-hidden="true">
-                    <input type="text" name="fake-email" tabIndex={-1} autoComplete="username" />
-                    <input type="password" name="fake-password" tabIndex={-1} autoComplete="current-password" />
-                  </div>
-
-                  {/* 2. Password with visibility toggle */}
-                  <div className="form-group">
-                    <div className="form-input-container">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        name="signup-new-secure-password"
-                        className="form-input"
-                        placeholder="Password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        required
-                        minLength={8}
-                        autoComplete="new-password"
-                      />
-                      <button
-                        type="button"
-                        className="password-toggle-icon"
-                        onClick={() => setShowPassword(!showPassword)}
-                      >
-                        {showPassword ? 'Hide' : 'Show'}
-                      </button>
-                    </div>
-                    <PasswordChecklist pwd={password} />
-                  </div>
-
-                  {/* 3. Birthday */}
-                  <div className="form-group">
-                    <label className="form-label" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)' }}>Birthday</label>
-                    <div className="birthday-grid">
-                      <select className="form-input" value={birthMonth} onChange={(e) => setBirthMonth(e.target.value)} style={{ padding: '12px 10px' }}>
-                        <option disabled>Month</option>
-                        {months.map((m) => <option key={m} value={m}>{m}</option>)}
-                      </select>
-                      <select className="form-input" value={birthDay} onChange={(e) => setBirthDay(e.target.value)} style={{ padding: '12px 10px' }}>
-                        <option disabled>Day</option>
-                        {days.map((d) => <option key={d} value={d}>{d}</option>)}
-                      </select>
-                      <select className="form-input" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} style={{ padding: '12px 10px' }}>
-                        <option disabled>Year</option>
-                        {years.map((y) => <option key={y} value={y}>{y}</option>)}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* 4. Full Name */}
-                  <div className="form-group">
-                    <div className="form-input-container">
-                      <input
-                        type="text"
-                        className="form-input"
-                        placeholder="Full name"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  {/* 5. Username */}
-                  <div className="form-group">
-                    <div className="form-input-container">
-                      <input
-                        type="text"
-                        className="form-input"
-                        placeholder="Username"
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  {/* Traveller Onboard Fields */}
-                  {userRole === 'traveller' ? (
-                    <div className="toggle-group">
-                      <div>
-                        <span className="toggle-title">Join as a Travel Vlogger</span>
-                        <span className="toggle-desc" style={{ display: 'block' }}>Share journeys as a vlogger.</span>
-                      </div>
-                      <label className="switch">
-                        <input
-                          type="checkbox"
-                          checked={isVlogger}
-                          onChange={(e) => setIsVlogger(e.target.checked)}
-                        />
-                        <span className="slider"></span>
-                      </label>
-                    </div>
-                  ) : (
-                    /* Ventures Onboard Fields */
-                    <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                      <div className="form-group">
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="Venture Name (Agency/Stay)"
-                          value={businessName}
-                          onChange={(e) => setBusinessName(e.target.value)}
-                          required
-                        />
-                      </div>
-
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: '10px' }}>
-                        <select
-                          className="form-input"
-                          value={businessType}
-                          onChange={(e: any) => setBusinessType(e.target.value)}
-                          style={{ padding: '12px 10px' }}
-                        >
-                          <option value="agency">Agency / Tour</option>
-                          <option value="hotel">Hotel / Stay</option>
-                        </select>
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="License No."
-                          value={registrationNumber}
-                          onChange={(e) => setRegistrationNumber(e.target.value.toUpperCase())}
-                          required
-                          pattern="^[A-Z0-9]{8,15}$"
-                          title="Must be 8-15 uppercase letters or numbers"
-                          autoComplete="off"
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="Venture Street Address"
-                          value={address}
-                          onChange={(e) => setAddress(e.target.value)}
-                          required
-                        />
-                      </div>
-
-                      <div className="form-group">
-                        <input
-                          type="url"
-                          className="form-input"
-                          placeholder="Website URL (Optional)"
-                          value={websiteUrl}
-                          onChange={(e) => setWebsiteUrl(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <button type="submit" className="btn-primary" disabled={submitting}>
-                    {submitting ? 'Creating account...' : 'Submit'}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn-outline"
-                    onClick={() => {
-                      setFormMode('login');
-                      setErrorMsg('');
-                      setSuccessMsg('');
-                      setPassword(''); // Clear shared password state
-                    }}
-                  >
-                    I already have an account
-                  </button>
-                </form>
-              )}
+              ) : null}
 
               {/* Page Footer Navigation Links */}
               <div className="page-footer">
@@ -13519,7 +9384,7 @@ export default function Home() {
 
               {forgotStep === 1 && (
                 <form onSubmit={handleForgotStep1}>
-                  <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>Enter your email or phone number and we'll send you a link to get back into your account.</p>
+                  <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px' }}>Enter your email or phone number and we&apos;ll send you a link to get back into your account.</p>
                   <div className="form-group">
                     <input type="text" className="form-input" placeholder="Email or Phone Number" value={forgotIdentifier} onChange={(e) => setForgotIdentifier(e.target.value)} required />
                   </div>

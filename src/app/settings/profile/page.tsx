@@ -1,243 +1,220 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import ToggleSwitch from '@/components/shared/ToggleSwitch';
+import { apiFetch } from '@/lib/api-client';
+import { uploadMedia } from '@/lib/upload-client';
+import { GENDERS, birthYearOptions, countryNames } from '@/lib/demographics';
+import ui from '@/app/venture/ui.module.css';
 
+interface Form {
+  fullName: string;
+  username: string;
+  bio: string;
+  websiteUrl: string;
+  country: string;
+  avatarUrl: string | null;
+  birthYear: string;
+  gender: string;
+}
+
+/** Edit profile: saved for real (it used to show a "saved" alert without saving). */
 export default function EditProfilePage() {
   const router = useRouter();
-  const { user, updateTravellerType } = useAuth();
+  const { user, updateProfile } = useAuth();
+  const [form, setForm] = useState<Form | null>(null);
+  const [formFor, setFormFor] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState<number | null>(null);
+  const [usernameState, setUsernameState] = useState<{ checking: boolean; available?: boolean; reason?: string | null }>({ checking: false });
+  const fileInput = useRef<HTMLInputElement>(null);
+  const isBusiness = user?.role === 'business';
 
-  // States
-  const [fullName, setFullName] = useState(user?.fullName || '');
-  const [username, setUsername] = useState(user?.username || '');
-  const [email, setEmail] = useState(user?.email || '');
-  const [bio, setBio] = useState('Traveler, hiker, and visual storyteller exploring the hidden valleys of Southeast Asia.');
-  const [website, setWebsite] = useState('');
-  const [isVlogger, setIsVlogger] = useState(user?.travellerType === 'vlogger');
-  const [avatar, setAvatar] = useState(user?.avatarUrl || (user?.username ? `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(user.username)}` : ''));
+  // Fill the form when the account loads or changes (adjust-state-on-prop-change pattern).
+  if (user && formFor !== user.id) {
+    setFormFor(user.id);
+    setForm({
+      fullName: user.fullName,
+      username: user.username,
+      bio: user.bio ?? '',
+      websiteUrl: user.websiteUrl ?? '',
+      country: user.country ?? '',
+      avatarUrl: user.avatarUrl ?? null,
+      birthYear: user.birthYear ? String(user.birthYear) : '',
+      gender: user.gender ?? '',
+    });
+  }
 
-  // Update states when user loads
-  React.useEffect(() => {
-    if (user) {
-      setFullName(user.fullName);
-      setUsername(user.username);
-      setEmail(user.email);
-      setIsVlogger(user.travellerType === 'vlogger');
-      setAvatar(user.avatarUrl || `https://api.dicebear.com/7.x/adventurer/svg?seed=${encodeURIComponent(user.username)}`);
-    }
-  }, [user]);
+  // Live username availability.
+  const wanted = form?.username.trim().toLowerCase() ?? '';
+  useEffect(() => {
+    if (!user || !wanted || wanted === user.username) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      const r = await apiFetch<{ available: boolean; reason: string | null }>(`/api/auth/check-username?username=${encodeURIComponent(wanted)}`);
+      if (!cancelled && r.ok) setUsernameState({ checking: false, available: r.data.available, reason: r.data.reason });
+    }, 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [wanted, user]);
 
-  const handleSave = (e: React.FormEvent) => {
+  if (!user || !form) return <p className={ui.muted}>Loading…</p>;
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => {
+    setForm({ ...form, [k]: v });
+    setErrors((e) => ({ ...e, [k]: '' }));
+    setStatus(null);
+    if (k === 'username') setUsernameState({ checking: true });
+  };
+
+  async function pickPhoto(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return setErrors((e) => ({ ...e, avatarUrl: 'Choose a photo.' }));
+    setUploading(0);
+    const r = await uploadMedia([file], setUploading);
+    setUploading(null);
+    if (fileInput.current) fileInput.current.value = '';
+    if (!r.ok) return setErrors((e) => ({ ...e, avatarUrl: r.message }));
+    set('avatarUrl', r.media[0].url);
+  }
+
+  async function save(e: React.FormEvent) {
     e.preventDefault();
-    alert('Profile settings saved successfully!');
-    router.push('/settings');
-  };
+    if (!form) return;
+    setSaving(true);
+    const result = await updateProfile({
+      fullName: form.fullName,
+      username: form.username.trim().toLowerCase(),
+      bio: form.bio,
+      websiteUrl: form.websiteUrl.trim() || undefined,
+      country: form.country,
+      avatarUrl: form.avatarUrl,
+      ...(isBusiness ? {} : { birthYear: form.birthYear ? Number(form.birthYear) : null, gender: form.gender || null }),
+    });
+    setSaving(false);
+    if (!result.success) {
+      const fe = Object.fromEntries(Object.entries(result.fieldErrors ?? {}).map(([k, v]) => [k, v[0]]));
+      setErrors(fe);
+      return setStatus({ ok: false, text: result.error ?? 'Could not save.' });
+    }
+    setStatus({ ok: true, text: 'Profile saved.' });
+  }
 
-  const handleAvatarChange = () => {
-    // Simulate photo change
-    const newSeed = Math.random().toString(36).substring(7);
-    const newAvatar = `https://api.dicebear.com/7.x/adventurer/svg?seed=${newSeed}`;
-    setAvatar(newAvatar);
-    alert('Profile photo updated!');
-  };
+  const err = (k: string) => (errors[k] ? <p className={ui.error} role="alert" id={`e-${k}`}>{errors[k]}</p> : null);
+  const usernameChanged = wanted !== user.username;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      {/* Navigation Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <button 
-          onClick={() => router.push('/settings')}
-          style={{
-            background: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid var(--card-border)',
-            borderRadius: '50%',
-            width: '40px',
-            height: '40px',
-            color: 'var(--text-primary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
+    <div style={{ display: 'grid', gap: 20, maxWidth: 640 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <button type="button" onClick={() => router.push('/settings')} aria-label="Back to settings" className={ui.secondary} style={{ width: 44, padding: 0, borderRadius: '50%' }}>
+          ‹
         </button>
         <div>
-          <h2 style={{ fontSize: '24px', fontWeight: 800, margin: 0 }}>Edit Profile</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Customize your public profile, rank status, and links</p>
+          <h2 className={ui.title} style={{ fontSize: 22 }}>Edit profile</h2>
+          <p className={ui.muted}>
+            {isBusiness ? 'Your account basics. Business details, hours and photos are in your ' : 'What people see on your profile.'}
+            {isBusiness && <Link href="/venture/profile">business dashboard</Link>}
+          </p>
         </div>
       </div>
 
-      <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        
-        {/* Profile Header Redesign (Avatar, bio links, rank) */}
-        <div 
-          className="discover-premium-card" 
-          style={{ 
-            padding: '24px', 
-            borderRadius: '16px', 
-            background: 'var(--card-bg)', 
-            border: '1px solid var(--card-border)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '16px',
-            textAlign: 'center'
-          }}
-        >
-          <div style={{ position: 'relative', width: '96px', height: '96px' }}>
-            <div style={{
-              width: '100%',
-              height: '100%',
-              borderRadius: '50%',
-              overflow: 'hidden',
-              border: '3px solid var(--primary)',
-              boxShadow: '0 0 15px rgba(236,72,153,0.3)',
-              background: 'var(--bg-gradient)'
-            }}>
-              <img src={avatar} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            </div>
-            
-            {/* Rank badge on edges */}
-            <div 
-              style={{
-                position: 'absolute',
-                bottom: '-4px',
-                right: '-4px',
-                background: 'var(--brand-gradient)',
-                color: 'white',
-                fontSize: '10px',
-                fontWeight: 800,
-                padding: '4px 8px',
-                borderRadius: '12px',
-                boxShadow: '0 4px 8px rgba(0,0,0,0.3)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-                border: '1px solid rgba(255,255,255,0.2)'
-              }}
-            >
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2L3 5v6c0 5.5 4.5 10 9 12 4.5-2 9-6.5 9-12V5l-9-3z" />
-              </svg>
-              Lvl 4
-            </div>
+      <form className={ui.card} onSubmit={save} noValidate>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div style={{ width: 72, height: 72, borderRadius: '50%', overflow: 'hidden', background: 'var(--brand-gradient)', color: '#fff', fontWeight: 800, fontSize: 28, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
+            {form.avatarUrl ? <img src={form.avatarUrl} alt="Your profile photo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : form.fullName.charAt(0).toUpperCase()}
           </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <span style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>@{username}</span>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Nomad Ranking: Elite Explorer</span>
+          <div className={ui.actions}>
+            <button type="button" className={ui.secondary} onClick={() => fileInput.current?.click()} disabled={uploading !== null}>
+              {uploading !== null ? `Uploading ${Math.round(uploading * 100)}%` : 'Change photo'}
+            </button>
+            {form.avatarUrl && (
+              <button type="button" className={ui.ghost} onClick={() => set('avatarUrl', null)}>
+                Remove
+              </button>
+            )}
           </div>
-
-          <button 
-            type="button"
-            onClick={handleAvatarChange}
-            style={{
-              background: 'var(--btn-secondary-bg)',
-              border: '1px solid var(--btn-secondary-border)',
-              color: 'var(--text-primary)',
-              padding: '8px 16px',
-              borderRadius: '8px',
-              fontSize: '12px',
-              fontWeight: 700,
-              cursor: 'pointer'
-            }}
-          >
-            Change Photo
-          </button>
+          <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => pickPhoto(e.target.files)} />
         </div>
+        {err('avatarUrl')}
 
-        {/* Edit Inputs */}
-        <div className="discover-premium-card" style={{ padding: '24px', borderRadius: '16px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-            <div className="form-group">
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-secondary)' }}>Full Name</label>
-              <input 
-                type="text" 
-                value={fullName} 
-                onChange={(e) => setFullName(e.target.value)}
-                required
-                style={{ width: '100%', padding: '12px', background: 'var(--input-bg)', border: '1px solid var(--input-border)', borderRadius: '10px', color: 'var(--text-primary)', outline: 'none', fontSize: '13px' }}
-              />
+        <label className={ui.field}>
+          Name
+          <input className={ui.input} value={form.fullName} maxLength={100} onChange={(e) => set('fullName', e.target.value)} autoComplete="name" aria-invalid={!!errors.fullName} />
+          {err('fullName')}
+        </label>
+        <label className={ui.field}>
+          Username
+          <input className={ui.input} value={form.username} maxLength={30} onChange={(e) => set('username', e.target.value)} autoCapitalize="none" autoComplete="username" aria-invalid={!!errors.username} />
+          {usernameChanged && !errors.username && (
+            <span className={usernameState.available ? ui.ok : usernameState.checking ? ui.muted : ui.error} aria-live="polite">
+              {usernameState.checking ? 'Checking…' : usernameState.available ? `@${wanted} is available` : usernameState.reason}
+            </span>
+          )}
+          {err('username')}
+        </label>
+        <label className={ui.field}>
+          Bio <small>({form.bio.length}/300)</small>
+          <textarea className={ui.textarea} value={form.bio} maxLength={300} onChange={(e) => set('bio', e.target.value)} placeholder="Where do you love to travel?" />
+        </label>
+        <label className={ui.field}>
+          Website <small>(optional)</small>
+          <input className={ui.input} type="url" inputMode="url" value={form.websiteUrl} onChange={(e) => set('websiteUrl', e.target.value)} placeholder="https://" aria-invalid={!!errors.websiteUrl} />
+          {err('websiteUrl')}
+        </label>
+        <label className={ui.field}>
+          Country <small>(optional)</small>
+          <select className={ui.select} value={form.country} onChange={(e) => set('country', e.target.value)}>
+            <option value="">Not set</option>
+            {countryNames().map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+
+        {!isBusiness && (
+          <fieldset style={{ border: '1px solid var(--card-border)', borderRadius: 14, padding: 14, margin: 0, display: 'grid', gap: 12 }}>
+            <legend style={{ padding: '0 6px', fontWeight: 800, fontSize: 14 }}>About you (optional)</legend>
+            <p className={ui.muted}>
+              Never shown on your profile. Businesses only see anonymous totals, like “35% of visitors are 25–34”, and only when at least 5 people are in a group.
+            </p>
+            <div className={ui.fieldRow}>
+              <label className={ui.field}>
+                Birth year
+                <select className={ui.select} value={form.birthYear} onChange={(e) => set('birthYear', e.target.value)} aria-invalid={!!errors.birthYear}>
+                  <option value="">Prefer not to say</option>
+                  {birthYearOptions().map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </select>
+                {err('birthYear')}
+              </label>
+              <label className={ui.field}>
+                Gender
+                <select className={ui.select} value={form.gender} onChange={(e) => set('gender', e.target.value)}>
+                  <option value="">Prefer not to say</option>
+                  {GENDERS.map(([v, label]) => (
+                    <option key={v} value={v}>{label}</option>
+                  ))}
+                </select>
+              </label>
             </div>
-            
-            <div className="form-group">
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-secondary)' }}>Username</label>
-              <input 
-                type="text" 
-                value={username} 
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                style={{ width: '100%', padding: '12px', background: 'var(--input-bg)', border: '1px solid var(--input-border)', borderRadius: '10px', color: 'var(--text-primary)', outline: 'none', fontSize: '13px' }}
-              />
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-secondary)' }}>Email Address</label>
-            <input 
-              type="email" 
-              value={email} 
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              style={{ width: '100%', padding: '12px', background: 'var(--input-bg)', border: '1px solid var(--input-border)', borderRadius: '10px', color: 'var(--text-primary)', outline: 'none', fontSize: '13px' }}
-            />
-          </div>
-
-          <div className="form-group">
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-secondary)' }}>Biography</label>
-            <textarea 
-              rows={3}
-              value={bio} 
-              onChange={(e) => setBio(e.target.value)}
-              style={{ width: '100%', padding: '12px', background: 'var(--input-bg)', border: '1px solid var(--input-border)', borderRadius: '10px', color: 'var(--text-primary)', outline: 'none', fontSize: '13px', resize: 'vertical' }}
-            />
-          </div>
-
-          <div className="form-group">
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, marginBottom: '6px', color: 'var(--text-secondary)' }}>Website Link</label>
-            <input 
-              type="text" 
-              value={website} 
-              onChange={(e) => setWebsite(e.target.value)}
-              placeholder="my-travel-blog.com"
-              style={{ width: '100%', padding: '12px', background: 'var(--input-bg)', border: '1px solid var(--input-border)', borderRadius: '10px', color: 'var(--text-primary)', outline: 'none', fontSize: '13px' }}
-            />
-          </div>
-        </div>
-
-        {/* Creator mode toggler */}
-        {user?.role === 'traveller' && (
-          <div className="discover-premium-card" style={{ padding: '24px', borderRadius: '16px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', display: 'block' }}>Switch Creator Mode</span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Publish vlogs, map itineraries, and stream live as a verified vlogger.</span>
-            </div>
-            <ToggleSwitch 
-              checked={isVlogger} 
-              onChange={async (val) => {
-                setIsVlogger(val);
-                const res = await updateTravellerType(val ? 'vlogger' : 'normal');
-                if (!res.success) {
-                  alert('Failed to switch creator mode.');
-                  setIsVlogger(!val);
-                }
-              }} 
-            />
-          </div>
+          </fieldset>
         )}
 
-        {/* Save button */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="submit" className="btn-primary" style={{ padding: '12px 28px', borderRadius: '10px', fontSize: '14px', fontWeight: 700 }}>
-            Save Profile Changes
+        <p className={ui.muted}>Email: {user.email} (changing your email isn’t available yet).</p>
+        {status && <p className={status.ok ? ui.ok : ui.error} role="status">{status.text}</p>}
+        <div className={ui.actions}>
+          <button type="submit" className={ui.primary} disabled={saving || uploading !== null || (usernameChanged && usernameState.available === false)}>
+            {saving ? 'Saving…' : 'Save profile'}
           </button>
+          <Link href={`/u/${user.username}`} className={ui.secondary}>View profile</Link>
         </div>
-
       </form>
     </div>
   );

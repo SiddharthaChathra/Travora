@@ -1,58 +1,27 @@
-import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
-import crypto from 'crypto';
+import { clientIp, ok, parseJson, route } from '@/lib/server/http';
+import { rateLimit } from '@/lib/server/rate-limit';
+import { audit } from '@/lib/server/auth';
+import { sendMail } from '@/lib/server/mailer';
+import { findUserByIdentifier, issueResetCode, RESET_CODE_TTL_MS } from '@/lib/server/password-reset';
+import { forgotPasswordSchema } from '@/lib/validations';
 
-export async function POST(request: Request) {
-  try {
-    const { email } = await request.json();
+const GENERIC = 'If an account matches, we have sent a 6-digit code to its email address.';
 
-    if (!email) {
-      return NextResponse.json(
-        { error: 'Email is required' },
-        { status: 400 }
-      );
-    }
+export const POST = route(async (req) => {
+  const { identifier } = await parseJson(req, forgotPasswordSchema);
+  await rateLimit('passwordReset', clientIp(req));
+  await rateLimit('passwordReset', `id:${identifier}`);
 
-    // Find user
-    const { data: user } = await supabase
-      .from('users')
-      .select('id')
-      .eq('email', email)
-      .single();
+  const user = await findUserByIdentifier(identifier);
+  // Same response whether or not the account exists (no user enumeration).
+  if (!user) return ok({ message: GENERIC });
 
-    if (!user) {
-      // For security, don't reveal if user exists, just return success
-      return NextResponse.json({ success: true, message: 'If an account exists with that email, a password reset link has been generated. Please check the console.' });
-    }
-
-    // Generate a 6-digit OTP and expiry
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = new Date(Date.now() + 3600000).toISOString(); // 1 hour from now
-    const id = crypto.randomUUID();
-
-    // Save to database
-    await supabase.from('password_resets').insert({
-      id: id,
-      user_id: user.id,
-      token: otp,
-      expires_at: expiresAt
-    });
-
-    // For development/testing: log OTP
-    console.log('--- PASSWORD RESET OTP ---');
-    console.log(`OTP for ${email}: ${otp}`);
-    console.log('--------------------------');
-
-    return NextResponse.json({
-      success: true,
-      message: 'OTP has been generated.',
-      otp // Sending back for dev testing, simulating an email delivery
-    });
-  } catch (error) {
-    console.error('Forgot password error:', error);
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
-  }
-}
+  const code = await issueResetCode(user.id);
+  await sendMail({
+    to: user.email,
+    subject: 'Your Travora password reset code',
+    text: `Hi @${user.username},\n\nYour Travora password reset code is ${code}. It expires in ${RESET_CODE_TTL_MS / 60000} minutes.\n\nIf you didn't ask for this, you can ignore this email — your password won't change.`,
+  });
+  await audit('auth.password_reset_requested', { userId: user.id, req });
+  return ok({ message: GENERIC });
+});

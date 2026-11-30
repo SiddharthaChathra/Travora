@@ -18,11 +18,12 @@ export default function AccountStatusPage() {
   const [currentTier, setCurrentTier] = useState('Platinum');
   const [milesBalance, setMilesBalance] = useState(12450);
 
-  React.useEffect(() => {
-    if (user) {
-      setFullName(user.fullName);
-    }
-  }, [user]);
+  // Refill when the signed-in account loads or changes.
+  const [formUserId, setFormUserId] = useState(user?.id);
+  if (user && user.id !== formUserId) {
+    setFormUserId(user.id);
+    setFullName(user.fullName);
+  }
 
   const activeUser = {
     username: user?.username || 'user',

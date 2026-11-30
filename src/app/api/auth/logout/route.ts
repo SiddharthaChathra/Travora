@@ -1,117 +1,29 @@
-import { NextResponse, NextRequest } from 'next/server';
-import { supabase } from '@/lib/supabase';
-import {
-  verifyAccessToken,
-  extractTokenFromRequest,
-  removeDeviceSession,
-  getSavedAccountsForDevice,
-  generateAccessToken,
-  generateRefreshToken,
-  createOrUpdateDeviceSession,
-  getUserProfile,
-} from '@/lib/session';
+import { NextResponse } from 'next/server';
+import { db, must } from '@/lib/server/db';
+import { jsonWithCookies, route } from '@/lib/server/http';
+import { audit, clearAuthCookies, currentUser, deviceIdFrom, savedAccounts } from '@/lib/server/auth';
+import { activateNextAccount } from '@/lib/server/session-switch';
 
-// POST /api/auth/logout — Logout current active account only
-export async function POST(request: NextRequest) {
-  try {
-    const token = extractTokenFromRequest(request);
-    if (!token) {
-      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
-    }
+/** Logs the active account out of this device and switches to the next saved account, if any. */
+export const POST = route(async (req) => {
+  const deviceId = deviceIdFrom(req);
+  const claims = currentUser(req);
+  const res = NextResponse.json({ success: true });
 
-    let decoded: any;
-    try {
-      decoded = verifyAccessToken(token);
-    } catch {
-      return NextResponse.json({ error: 'Access token expired or invalid' }, { status: 401 });
-    }
-
-    const body = await request.json();
-    const { deviceId } = body;
-
-    if (!deviceId) {
-      return NextResponse.json({ error: 'deviceId is required' }, { status: 400 });
-    }
-
-    const activeUserId = decoded.userId;
-
-    // Remove active session from device
-    await removeDeviceSession(deviceId, activeUserId);
-
-    // Check remaining accounts
-    const remainingAccounts = await getSavedAccountsForDevice(deviceId);
-
-    let newActiveUser = null;
-    let newAccessToken = null;
-    let newRefreshToken = null;
-
-    if (remainingAccounts.length > 0) {
-      const nextAccount = remainingAccounts[0] as any;
-      
-      const { data: nextUser } = await supabase
-        .from('users')
-        .select('*')
-        .eq('id', nextAccount.userId)
-        .single();
-
-      if (nextUser) {
-        let businessProfile = null;
-        if (nextUser.role === 'business') {
-          const { data: profile } = await supabase
-            .from('business_profiles')
-            .select('*')
-            .eq('user_id', nextUser.id)
-            .single();
-          businessProfile = profile;
-        }
-
-        newAccessToken = generateAccessToken({
-          id: nextUser.id,
-          username: nextUser.username,
-          email: nextUser.email,
-          role: nextUser.role,
-        });
-        newRefreshToken = generateRefreshToken();
-
-        await createOrUpdateDeviceSession({
-          deviceId,
-          userId: nextUser.id,
-          refreshToken: newRefreshToken,
-          setActive: true,
-        });
-
-        newActiveUser = getUserProfile(nextUser, businessProfile);
-      }
-    }
-
-    const response = NextResponse.json({
-      success: true,
-      message: 'Logged out successfully',
-      remainingAccounts,
-      newActiveUser,
-      accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
-    });
-
-    if (newAccessToken) {
-      response.cookies.set({
-        name: 'travora_session',
-        value: newAccessToken,
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict',
-        maxAge: 60 * 60 * 24 * 7,
-        path: '/'
-      });
-    } else {
-      response.cookies.delete('travora_session');
-    }
-
-    return response;
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || 'Server error occurred' },
-      { status: 500 }
-    );
+  if (!deviceId) {
+    clearAuthCookies(res);
+    return res;
   }
-}
+
+  if (claims) {
+    must(await db().from('device_sessions').delete().eq('device_id', deviceId).eq('user_id', claims.userId));
+    await audit('auth.logout', { userId: claims.userId, req });
+  } else {
+    // Access token expired: log out whichever session is active on this device.
+    must(await db().from('device_sessions').delete().eq('device_id', deviceId).eq('is_active', true));
+  }
+
+  const nextUser = await activateNextAccount(req, res, deviceId);
+  const accounts = await savedAccounts(deviceId);
+  return jsonWithCookies({ success: true, user: nextUser, accounts }, res);
+});
