@@ -9,6 +9,7 @@ import { apiFetch } from '@/lib/api-client';
 import type { AccountKind } from '@/lib/account-types';
 import BusinessSections, { type PublicBusiness } from '@/components/business/BusinessSections';
 import ProfileSafetyMenu from '@/components/account/ProfileSafetyMenu';
+import ProfileHighlights from '@/components/profile/ProfileHighlights';
 import styles from './profile.module.css';
 
 
@@ -39,7 +40,7 @@ interface Post {
   caption: string;
   location: string;
   media: { url: string; type: 'image' | 'video' }[];
-  likes: number;
+  likes: number | null;
   commentsCount: number;
   createdAt: string;
 }
@@ -253,6 +254,8 @@ export default function ProfileView({ username }: { username: string }) {
         </div>
       </section>
 
+      <ProfileHighlights key={profile.username} username={profile.username} isOwner={profile.isMe} />
+
       {b && <BusinessSections username={profile.username} business={b} isMe={profile.isMe} onChanged={() => setReloadKey((k) => k + 1)} />}
 
       <div className={styles.tabs} role="tablist" aria-label="Content">
@@ -304,7 +307,7 @@ export default function ProfileView({ username }: { username: string }) {
               {open.location && <p className={styles.viewerLocation}>📍 {open.location}</p>}
               {open.caption && <p>{open.caption}</p>}
               <p className={styles.viewerMeta}>
-                {compact(open.likes)} likes · {compact(open.commentsCount)} comments · {new Date(open.createdAt).toLocaleDateString()}
+                {open.likes === null ? '' : `${compact(open.likes)} likes · `}{compact(open.commentsCount)} comments · {new Date(open.createdAt).toLocaleDateString()}
               </p>
             </div>
             <button type="button" className={styles.close} onClick={() => setOpen(null)} aria-label="Close">

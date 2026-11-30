@@ -93,16 +93,16 @@ test('follow requests in notifications are real and can be approved', async ({ b
   await Promise.all([owner.context.close(), fan.context.close()]);
 });
 
-test('settings without a backend say "Coming soon"; real ones still work', async ({ browser }) => {
+test('only paid subscriptions say "Coming soon"; the rest are real', async ({ browser }) => {
   const me = await account(browser);
   const page = await me.context.newPage();
 
-  await page.goto('/settings/muted');
+  await page.goto('/settings/subscriptions');
   await expect(page.getByText('Coming soon')).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(SAMPLE_NAMES)).toHaveCount(0);
 
-  await page.goto('/settings/verified');
-  await expect(page.getByText('Coming soon')).toBeVisible({ timeout: 60_000 });
+  await page.goto('/settings/muted');
+  await expect(page.getByLabel('Mute someone’s posts')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(SAMPLE_NAMES)).toHaveCount(0);
 
   await page.goto('/settings/privacy');
   await expect(page.getByText('Only followers you approve can see your posts')).toBeVisible({ timeout: 60_000 });

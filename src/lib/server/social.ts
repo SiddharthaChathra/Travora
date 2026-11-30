@@ -2,6 +2,8 @@ import 'server-only';
 import { db, must } from './db';
 import { forbidden, notFound } from './http';
 import { canViewContent } from './privacy';
+import { audienceAllows, getPrefsMany, wantsNotification } from './settings';
+import { extractMentions } from '@/lib/settings-prefs';
 
 export interface AuthorSummary {
   id: string;
@@ -54,10 +56,14 @@ async function viewerFlags(viewerId: string | null, postIds: string[]) {
 }
 
 export async function toClientPosts(posts: DbPost[], viewerId: string | null) {
-  const [authors, flags] = await Promise.all([
+  const [authors, flags, prefs] = await Promise.all([
     loadAuthors(posts.map((p) => p.author_id)),
     viewerFlags(viewerId, posts.map((p) => p.id)),
+    getPrefsMany([...posts.map((p) => p.author_id), ...(viewerId ? [viewerId] : [])]),
   ]);
+  const viewerHides = viewerId ? prefs.get(viewerId)?.hideLikeCounts ?? false : false;
+  // The author always sees their own count; others don't when the author or the viewer hides counts.
+  const likesHidden = (p: DbPost) => p.author_id !== viewerId && (viewerHides || (prefs.get(p.author_id)?.hideMyLikeCounts ?? false));
   return posts.map((p) => ({
     id: p.id,
     kind: p.kind,
@@ -67,7 +73,8 @@ export async function toClientPosts(posts: DbPost[], viewerId: string | null) {
     media: p.media,
     images: p.media.filter((m) => m.type === 'image').map((m) => m.url),
     tags: p.tags,
-    likes: p.likes_count,
+    likes: likesHidden(p) ? null : p.likes_count,
+    likesHidden: likesHidden(p),
     commentsCount: p.comments_count,
     likedByMe: flags.liked.has(p.id),
     savedByMe: flags.saved.has(p.id),
@@ -119,10 +126,30 @@ export async function findUserByUsername(username: string) {
 export async function notify(
   userId: string,
   actorId: string,
-  type: 'like' | 'comment' | 'follow' | 'follow_request' | 'follow_accepted' | 'message' | 'business_verified' | 'business_rejected' | 'enquiry' | 'enquiry_reply' | 'review' | 'review_reply',
+  type: 'like' | 'comment' | 'mention' | 'follow' | 'follow_request' | 'follow_accepted' | 'message' | 'business_verified' | 'business_rejected' | 'creator_verified' | 'creator_rejected' | 'enquiry' | 'enquiry_reply' | 'review' | 'review_reply',
   postId?: string,
 ) {
   if (userId === actorId) return;
+  // Respects the recipient's notification switches, and nothing from accounts they restricted.
+  if (!(await wantsNotification(userId, actorId, type))) return;
   const { error } = await db().from('notifications').insert({ user_id: userId, actor_id: actorId, type, post_id: postId ?? null });
   if (error) console.error('[notify] failed:', error);
+}
+
+/**
+ * Notifies people @mentioned in a caption or comment, if their "who can mention you" setting allows
+ * the author. Blocked pairs and unknown usernames are skipped silently.
+ */
+export async function notifyMentions(text: string, authorId: string, postId: string) {
+  const usernames = extractMentions(text);
+  if (usernames.length === 0) return;
+  const rows = must(await db().from('users').select('id, username').in('username', usernames)) as { id: string; username: string }[];
+  const prefs = await getPrefsMany(rows.map((r) => r.id));
+  for (const r of rows) {
+    if (r.id === authorId) continue;
+    const audience = prefs.get(r.id)?.mentionsFrom ?? 'everyone';
+    if (!(await audienceAllows(r.id, authorId, audience))) continue;
+    if ((await relationship(authorId, r.id)).blocked) continue;
+    await notify(r.id, authorId, 'mention', postId);
+  }
 }

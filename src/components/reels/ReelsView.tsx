@@ -12,7 +12,8 @@ interface Reel {
   caption: string;
   location: string;
   media?: { url: string; type: 'image' | 'video' }[];
-  likes: number;
+  likes: number | null;
+  likesHidden?: boolean;
   commentsCount: number;
   likedByMe: boolean;
 }
@@ -58,7 +59,7 @@ function ReelCard({ reel, onLike }: { reel: Reel; onLike: (r: Reel) => void }) {
           <svg width="26" height="26" viewBox="0 0 24 24" fill={reel.likedByMe ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />
           </svg>
-          <span>{reel.likes}</span>
+          {reel.likes !== null && <span>{reel.likes}</span>}
         </button>
         <span className={s.action} aria-label={`${reel.commentsCount} comments`}>
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -94,8 +95,8 @@ export default function ReelsView({ onCreate }: { onCreate: () => void }) {
   async function like(reel: Reel) {
     const next = !reel.likedByMe;
     // Optimistic, then the server's count wins.
-    setReels((prev) => prev?.map((x) => (x.id === reel.id ? { ...x, likedByMe: next, likes: x.likes + (next ? 1 : -1) } : x)) ?? null);
-    const r = await apiFetch<{ liked: boolean; likes: number }>(`/api/posts/${reel.id}/like`, { method: next ? 'POST' : 'DELETE' });
+    setReels((prev) => prev?.map((x) => (x.id === reel.id ? { ...x, likedByMe: next, likes: x.likes === null ? null : x.likes + (next ? 1 : -1) } : x)) ?? null);
+    const r = await apiFetch<{ liked: boolean; likes: number | null }>(`/api/posts/${reel.id}/like`, { method: next ? 'POST' : 'DELETE' });
     setReels((prev) =>
       prev?.map((x) => (x.id === reel.id ? (r.ok ? { ...x, likedByMe: r.data.liked, likes: r.data.likes } : { ...x, likedByMe: reel.likedByMe, likes: reel.likes }) : x)) ?? null,
     );

@@ -3,7 +3,7 @@ import { badRequest, ok, parseJson, route } from '@/lib/server/http';
 import { requireUser } from '@/lib/server/auth';
 import { rateLimit } from '@/lib/server/rate-limit';
 import { isOwnMediaUrl } from '@/lib/server/storage';
-import { toClientPosts, type DbPost } from '@/lib/server/social';
+import { notifyMentions, toClientPosts, type DbPost } from '@/lib/server/social';
 import { createPostSchema } from '@/lib/validations';
 
 const hashtags = (caption: string) =>
@@ -38,6 +38,7 @@ export const POST = route(async (req) => {
       .single(),
   ) as DbPost;
 
+  await notifyMentions(input.caption, user.userId, post.id);
   const [clientPost] = await toClientPosts([post], user.userId);
   return ok({ post: clientPost }, { status: 201 });
 });

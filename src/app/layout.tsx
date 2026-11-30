@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { SettingsProvider } from "@/context/SettingsContext";
+import ApplyAccessibility from "@/components/settings/ApplyAccessibility";
 
 export const metadata: Metadata = {
   title: "Travora | Explore. Connect. Inspire.",
@@ -21,6 +22,7 @@ export default function RootLayout({
         <SettingsProvider>
           <ThemeProvider>
             <AuthProvider>
+              <ApplyAccessibility />
               {children}
             </AuthProvider>
           </ThemeProvider>

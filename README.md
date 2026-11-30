@@ -20,8 +20,8 @@ and an AI trip planner turns *"I want to go to Coorg"* into a day-by-day plan yo
 ![Gemini](https://img.shields.io/badge/AI-Google%20Gemini-1D6FD1?style=for-the-badge&logo=googlegemini&logoColor=white)
 ![OpenStreetMap](https://img.shields.io/badge/Maps-OpenStreetMap-7EBC6F?style=for-the-badge&logo=openstreetmap&logoColor=white)
 
-![Unit tests](https://img.shields.io/badge/unit%20tests-131%20passing-1f7a4d?style=flat-square)
-![Browser tests](https://img.shields.io/badge/browser%20tests-56%20passing%20·%20phone%20%2B%20desktop-1f7a4d?style=flat-square)
+![Unit tests](https://img.shields.io/badge/unit%20tests-142%20passing-1f7a4d?style=flat-square)
+![Browser tests](https://img.shields.io/badge/browser%20tests-77%20passing%20·%20phone%20%2B%20desktop-1f7a4d?style=flat-square)
 ![API checks](https://img.shields.io/badge/live%20API%20checks-220%2B%20passing-1f7a4d?style=flat-square)
 ![Status](https://img.shields.io/badge/status-MVP%20in%20active%20development-FF7A59?style=flat-square)
 
@@ -57,7 +57,7 @@ Tell it where, when, who and your budget. Get a day-by-day plan built from **rea
 <td width="33%" valign="top">
 
 ### 📸 Share your journeys
-Photo and video posts, **reels**, stories, likes, comments, saves and follows, plus **direct messages** and **people search**. Personal accounts can be private (with real follow requests); creator accounts are public so their travel content can be discovered.
+Photo and video posts, **reels**, likes, comments, saves and follows, plus **direct messages** and **people search**. **Stories** work like you'd expect: close-friends stories, replies and reactions, "seen by", sharing in a message and profile **highlights**. Personal accounts can be private (with real follow requests); creator accounts are public and can apply for the verified badge.
 
 </td>
 <td width="33%" valign="top">
@@ -316,10 +316,12 @@ The end-to-end suites default to `http://localhost:3100`; set `BASE_URL` to use 
 - [x] Phone-first layout
 - [x] Direct messages with unread counts
 - [x] Reels from real video posts, and people search
-- [x] Sample content removed from the home app; unbuilt settings say "Coming soon"
+- [x] Sample content removed from the home app
+- [x] Every settings page works for real: notifications, mute, restrict, comments, hidden words, mentions, like counts, close friends, story privacy, archive and data download, accessibility, trip plan language, account status and creator verification
+- [x] Stories: post from the app, close friends, replies and reactions, "seen by", share in a message, highlights
 
 **Next**
-- [ ] The remaining settings pages (notifications, muted and restricted accounts, close friends, language)
+- [ ] Creator subscriptions (needs a payment provider)
 - [ ] Save places from posts and vlogs straight into a trip
 - [ ] Destination collections and wish-lists
 - [ ] Package enquiries to agencies from a trip plan

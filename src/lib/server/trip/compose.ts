@@ -40,6 +40,8 @@ export interface PromptContext {
   journeys: Pick<IntercityLeg, 'fromLabel' | 'toLabel' | 'day' | 'leg'>[];
   catalog: CatalogPlace[];
   missing: string[];
+  /** Language for the text the traveller reads (Settings → Language). English when unset. */
+  language?: string;
 }
 
 export const PLANNER_SYSTEM = [
@@ -101,6 +103,9 @@ export function planPrompt(c: PromptContext): string {
 
   lines.push('', `Return exactly ${c.days.length} days, numbered 1 to ${c.days.length}, and one stay per stop that has nights.`);
   if (req.notes) lines.push('', 'Notes from the traveller:', userContent(req.notes));
+  if (c.language && c.language !== 'English') {
+    lines.push('', `LANGUAGE: Write every piece of text the traveller reads (titles, descriptions, tips, notes, assumptions) in ${c.language}. Keep JSON keys, enum values, refs and place names exactly as given.`);
+  }
   return lines.join('\n');
 }
 

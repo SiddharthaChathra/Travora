@@ -6,12 +6,15 @@ import { loadAuthors } from '@/lib/server/social';
 const TEXT: Record<string, string> = {
   like: 'liked your post.',
   comment: 'commented on your post.',
+  mention: 'mentioned you.',
   follow: 'started following you.',
   follow_request: 'requested to follow you.',
   follow_accepted: 'accepted your follow request.',
   message: 'sent you a message.',
   business_verified: 'verified your business. Your profile now shows the verified badge.',
   business_rejected: 'couldn’t verify your business yet. Open your dashboard to see what to fix.',
+  creator_verified: 'verified your creator account. Your profile now shows the verified badge.',
+  creator_rejected: 'couldn’t verify your creator account yet. Open Settings → Travora Verified to see why.',
   enquiry: 'sent you an enquiry.',
   enquiry_reply: 'replied to your enquiry.',
   review: 'reviewed your business.',
@@ -19,7 +22,7 @@ const TEXT: Record<string, string> = {
 };
 
 /** Review notices come from Travora, not from the individual reviewer’s account. */
-const SYSTEM_TYPES = new Set(['business_verified', 'business_rejected']);
+const SYSTEM_TYPES = new Set(['business_verified', 'business_rejected', 'creator_verified', 'creator_rejected']);
 const TRAVORA = { id: 'travora', username: 'travora', name: 'Travora', avatar: '/brand/icon-192.png', role: 'business' as const, travellerType: null, isVerified: true };
 
 export const GET = route(async (req) => {

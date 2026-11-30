@@ -1,123 +1,41 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import ToggleSwitch from '@/components/shared/ToggleSwitch';
-import { useSettings } from '@/context/SettingsContext';
+import { ChoiceGroup, Loading, Note, SettingsShell, StatusLine, ToggleRow, usePrefs } from '@/components/settings/kit';
+import type { Prefs } from '@/lib/settings-prefs';
 
+const SIZES: [Prefs['accessibility']['textSize'], string][] = [
+  ['default', 'Default'],
+  ['large', 'Large'],
+  ['larger', 'Larger'],
+];
+
+/** Display preferences, saved to your account and applied on every device you log in on. */
 export default function AccessibilityPage() {
-  const router = useRouter();
-  const { reduceMotion, setReduceMotion } = useSettings();
-  
-  // States
-  const [textSize, setTextSize] = useState('standard');
-  const [autoCaptions, setAutoCaptions] = useState(true);
-
+  const { prefs, save, status } = usePrefs();
+  const a = prefs?.accessibility;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      {/* Navigation Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <button 
-          onClick={() => router.push('/settings')}
-          style={{
-            background: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid var(--card-border)',
-            borderRadius: '50%',
-            width: '40px',
-            height: '40px',
-            color: 'var(--text-primary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-        </button>
-        <div>
-          <h2 style={{ fontSize: '24px', fontWeight: 800, margin: 0 }}>Accessibility</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Configure display options, motion preferences, and subtitle captions</p>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        
-        {/* Reduce Motion Card */}
-        <div className="discover-premium-card" style={{ padding: '24px', borderRadius: '16px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Motion Preferences</h3>
-          
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--card-border)', paddingTop: '20px' }}>
-            <div>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', display: 'block' }}>Reduce Motion</span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)', maxWidth: '500px', display: 'block' }}>Disable non-essential spring, parallax, glow, and hover animations app-wide for improved readability and speed.</span>
-            </div>
-            <ToggleSwitch checked={reduceMotion} onChange={setReduceMotion} />
-          </div>
-        </div>
-
-        {/* Text Size Card */}
-        <div className="discover-premium-card" style={{ padding: '24px', borderRadius: '16px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Display Settings</h3>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', borderTop: '1px solid var(--card-border)', paddingTop: '20px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Text Size</span>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              {['small', 'standard', 'large'].map((size) => (
-                <button
-                  key={size}
-                  type="button"
-                  onClick={() => setTextSize(size)}
-                  style={{
-                    flex: 1,
-                    padding: '10px',
-                    borderRadius: '8px',
-                    border: textSize === size ? '1.5px solid var(--primary)' : '1px solid var(--card-border)',
-                    background: textSize === size ? 'var(--primary-glow)' : 'rgba(255,255,255,0.02)',
-                    color: textSize === size ? 'var(--text-primary)' : 'var(--text-secondary)',
-                    fontWeight: 700,
-                    textTransform: 'capitalize',
-                    cursor: 'pointer',
-                    fontSize: '12px'
-                  }}
-                >
-                  {size}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Captions Card */}
-        <div className="discover-premium-card" style={{ padding: '24px', borderRadius: '16px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Captions and Subtitles</h3>
-          
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--card-border)', paddingTop: '20px' }}>
-            <div>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', display: 'block' }}>Auto-generated captions</span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Automatically generate closed caption subtitles for travel vlogs and video posts.</span>
-            </div>
-            <ToggleSwitch checked={autoCaptions} onChange={setAutoCaptions} />
-          </div>
-        </div>
-
-        {/* Save button */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '12px' }}>
-          <button 
-            type="button"
-            onClick={() => {
-              alert('Accessibility preferences saved successfully!');
-              router.push('/settings');
-            }}
-            className="btn-primary" 
-            style={{ padding: '12px 28px', borderRadius: '10px', fontSize: '14px', fontWeight: 700 }}
-          >
-            Save Changes
-          </button>
-        </div>
-
-      </div>
-    </div>
+    <SettingsShell title="Accessibility" subtitle="Text size, motion and contrast">
+      {!a ? (
+        <Loading />
+      ) : (
+        <>
+          <ChoiceGroup legend="Text size" name="textSize" value={a.textSize} options={SIZES} onChange={(v) => save({ accessibility: { ...a, textSize: v } }, 'Text size changed.')} />
+          <ToggleRow
+            label="Reduce motion"
+            help="Turns off animations and transitions. Also follows your device’s “reduce motion” setting."
+            checked={a.reduceMotion}
+            onChange={(v) => save({ accessibility: { ...a, reduceMotion: v } }, v ? 'Motion reduced.' : 'Animations back on.')}
+          />
+          <ToggleRow
+            label="Higher contrast"
+            help="Darker text and stronger borders."
+            checked={a.highContrast}
+            onChange={(v) => save({ accessibility: { ...a, highContrast: v } }, v ? 'Higher contrast on.' : 'Higher contrast off.')}
+          />
+        </>
+      )}
+      <StatusLine ok={status.ok} text={status.text} />
+      <Note>Videos don’t have captions yet; creators can add text in their captions.</Note>
+    </SettingsShell>
   );
 }

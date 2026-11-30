@@ -15,7 +15,6 @@ import ArchivingPage from './archiving/page';
 import BlockedAccountsPage from './blocked/page';
 import InnerCirclePage from './close-friends/page';
 import CommentsPage from './comments/page';
-import ContentPreferencesPage from './content-preferences/page';
 import HelpScamProtectionPage from './help/page';
 import HiddenWordsPage from './hidden-words/page';
 import LanguagePage from './language/page';
@@ -27,7 +26,6 @@ import AccountPrivacyPage from './privacy/page';
 import PrivacyCenterPage from './privacy-center/page';
 import EditProfilePage from './profile/page';
 import RestrictedAccountsPage from './restricted/page';
-import SharingPage from './sharing/page';
 import AccountStatusPage from './status/page';
 import StoryLocationPrivacyPage from './story-location/page';
 import CreatorSubscriptionsPage from './subscriptions/page';
@@ -75,7 +73,7 @@ export default function SettingsLandingPage() {
         {
           id: 'account',
           title: 'Account Center',
-          description: 'Personal details, security controls, password, and sponsorship preferences',
+          description: 'Personal details, password, signed-in devices and account deletion',
           path: '/settings/account',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -92,7 +90,7 @@ export default function SettingsLandingPage() {
         {
           id: 'profile',
           title: 'Edit Profile',
-          description: 'Update avatar, bio details, travel links, and view your ranking status',
+          description: 'Photo, name, bio, website and country',
           path: '/settings/profile',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -104,7 +102,7 @@ export default function SettingsLandingPage() {
         {
           id: 'notifications',
           title: 'Notifications',
-          description: 'Configure push alerts and email summaries for likes, bookings, and live-streams',
+          description: 'Choose which in-app notifications you get',
           path: '/settings/notifications',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -132,8 +130,8 @@ export default function SettingsLandingPage() {
         },
         {
           id: 'close-friends',
-          title: 'Inner Circle',
-          description: 'Manage your close travel buddies list for exclusive stories and maps',
+          title: 'Close Friends',
+          description: 'People who see your close-friends-only stories',
           path: '/settings/close-friends',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -158,8 +156,8 @@ export default function SettingsLandingPage() {
         },
         {
           id: 'story-location',
-          title: 'Story and Location Privacy',
-          description: 'Hide live-streams and location pins from specific accounts',
+          title: 'Story Privacy',
+          description: 'Hide your stories from specific people',
           path: '/settings/story-location',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -175,8 +173,8 @@ export default function SettingsLandingPage() {
       rows: [
         {
           id: 'messages',
-          title: 'Messages and Story Replies',
-          description: 'Control message requests, reply settings, and active online status',
+          title: 'Messages',
+          description: 'Choose who can start a conversation with you',
           path: '/settings/messages',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -186,8 +184,8 @@ export default function SettingsLandingPage() {
         },
         {
           id: 'tags-mentions',
-          title: 'Tags and Mentions',
-          description: 'Choose who can tag you in posts or mentions. Toggle manual tag approval',
+          title: 'Mentions',
+          description: 'Choose who can @mention you',
           path: '/settings/tags-mentions',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -200,7 +198,7 @@ export default function SettingsLandingPage() {
         {
           id: 'comments',
           title: 'Comments',
-          description: 'Control comment rules, filter vulgarity, and allow GIF comments',
+          description: 'Choose who can comment on your posts',
           path: '/settings/comments',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -209,22 +207,9 @@ export default function SettingsLandingPage() {
           )
         },
         {
-          id: 'sharing',
-          title: 'Sharing',
-          description: 'Configure reposts, story sharing, and message attachment parameters',
-          path: '/settings/sharing',
-          icon: (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-              <polyline points="16 6 12 2 8 6" />
-              <line x1="12" y1="2" x2="12" y2="15" />
-            </svg>
-          )
-        },
-        {
           id: 'restricted',
           title: 'Restricted Accounts',
-          description: 'Manage accounts restricted from comments or direct chat visibility',
+          description: 'Limit someone without blocking them',
           path: '/settings/restricted',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -237,7 +222,7 @@ export default function SettingsLandingPage() {
         {
           id: 'hidden-words',
           title: 'Hidden Words',
-          description: 'Filter custom offensive words, phrases, and spam comments',
+          description: 'Hide comments with words you choose',
           path: '/settings/hidden-words',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -255,7 +240,7 @@ export default function SettingsLandingPage() {
         {
           id: 'muted',
           title: 'Muted Accounts',
-          description: 'View travelers you have muted on the explore grid or story list',
+          description: 'People whose posts or stories you’ve muted',
           path: '/settings/muted',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -266,22 +251,9 @@ export default function SettingsLandingPage() {
           )
         },
         {
-          id: 'content-preferences',
-          title: 'Content Preferences',
-          description: 'Adjust recommendations and limits on sensitive travel videos',
-          path: '/settings/content-preferences',
-          icon: (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polygon points="12 2 2 7 12 12 22 7 12 2" />
-              <polyline points="2 17 12 22 22 17" />
-              <polyline points="2 12 12 17 22 12" />
-            </svg>
-          )
-        },
-        {
           id: 'like-share-counts',
-          title: 'Like and Share Counts',
-          description: 'Toggle counts platform-wide for a cleaner, stats-free scrolling feed',
+          title: 'Like Counts',
+          description: 'Hide like counts while browsing or on your posts',
           path: '/settings/like-share-counts',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -292,7 +264,7 @@ export default function SettingsLandingPage() {
         {
           id: 'subscriptions',
           title: 'Creator Subscriptions',
-          description: 'Manage active viewer subscriptions and supporting creator channels',
+          description: 'Paid creator memberships (needs payments)',
           path: '/settings/subscriptions',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -309,8 +281,8 @@ export default function SettingsLandingPage() {
       rows: [
         {
           id: 'archiving',
-          title: 'Archiving and Downloading',
-          description: 'Auto-archive past travel stories and request copies of your files',
+          title: 'Archive and Download',
+          description: 'Your past stories and a copy of your data',
           path: '/settings/archiving',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -323,7 +295,7 @@ export default function SettingsLandingPage() {
         {
           id: 'accessibility',
           title: 'Accessibility',
-          description: 'Manage captions, text size, and reduce motion effects app-wide',
+          description: 'Text size, reduce motion and contrast',
           path: '/settings/accessibility',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -335,7 +307,7 @@ export default function SettingsLandingPage() {
         {
           id: 'language',
           title: 'Language',
-          description: 'Change translations and search language settings',
+          description: 'The language your trip plans are written in',
           path: '/settings/language',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -348,7 +320,7 @@ export default function SettingsLandingPage() {
         {
           id: 'website-permissions',
           title: 'Website Permissions',
-          description: 'Manage active keys, OAuth permissions, and external map embeds',
+          description: 'Camera, location and other browser permissions',
           path: '/settings/website-permissions',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -365,7 +337,7 @@ export default function SettingsLandingPage() {
         {
           id: 'account-type',
           title: 'Account Type and Tools',
-          description: 'Switch between Traveler, Vlogger, and Venture account profiles',
+          description: 'Switch between Personal and Creator accounts',
           path: '/settings/account-type',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -378,7 +350,7 @@ export default function SettingsLandingPage() {
         {
           id: 'verified',
           title: 'Travora Verified',
-          description: 'Apply for the official Travora badge to unlock premium visibility features',
+          description: 'Apply for the verified badge as a travel creator',
           path: '/settings/verified',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -408,7 +380,7 @@ export default function SettingsLandingPage() {
         {
           id: 'privacy-center',
           title: 'Privacy Center',
-          description: 'Informational data protection logs and policies',
+          description: 'What Travora stores and your controls',
           path: '/settings/privacy-center',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -419,7 +391,7 @@ export default function SettingsLandingPage() {
         {
           id: 'status',
           title: 'Account Status',
-          description: 'Verify your standing card, check content removals and guidelines standing',
+          description: 'Whether anything you posted broke the rules',
           path: '/settings/status',
           icon: (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -461,6 +433,18 @@ export default function SettingsLandingPage() {
             </svg>
           ),
         },
+        {
+          id: 'admin-creators',
+          title: 'Creator verification',
+          description: 'Review creators asking for the verified badge',
+          path: '/admin/creators',
+          icon: (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+          ),
+        },
       ],
     });
   }
@@ -489,7 +473,6 @@ export default function SettingsLandingPage() {
       case 'blocked': return <BlockedAccountsPage />;
       case 'close-friends': return <InnerCirclePage />;
       case 'comments': return <CommentsPage />;
-      case 'content-preferences': return <ContentPreferencesPage />;
       case 'help': return <HelpScamProtectionPage />;
       case 'hidden-words': return <HiddenWordsPage />;
       case 'language': return <LanguagePage />;
@@ -501,7 +484,6 @@ export default function SettingsLandingPage() {
       case 'privacy-center': return <PrivacyCenterPage />;
       case 'profile': return <EditProfilePage />;
       case 'restricted': return <RestrictedAccountsPage />;
-      case 'sharing': return <SharingPage />;
       case 'status': return <AccountStatusPage />;
       case 'story-location': return <StoryLocationPrivacyPage />;
       case 'subscriptions': return <CreatorSubscriptionsPage />;

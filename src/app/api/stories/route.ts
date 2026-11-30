@@ -14,6 +14,7 @@ interface DbStory {
   caption: string | null;
   created_at: string;
   expires_at: string;
+  audience: 'everyone' | 'close_friends';
 }
 
 /** Active stories from the viewer and the accounts they follow, grouped per author. */
@@ -34,7 +35,7 @@ export const GET = route(async (req) => {
     const user = authors.get(s.user_id);
     if (!user) continue;
     const group = groups.get(s.user_id) ?? { user, hasUnseen: false, items: [] };
-    group.items.push({ id: s.id, mediaUrl: s.media_url, mediaType: s.media_type, caption: s.caption, createdAt: s.created_at, seen: seen.has(s.id) });
+    group.items.push({ id: s.id, mediaUrl: s.media_url, mediaType: s.media_type, caption: s.caption, createdAt: s.created_at, seen: seen.has(s.id), closeFriends: s.audience === 'close_friends' });
     if (!seen.has(s.id)) group.hasUnseen = true;
     groups.set(s.user_id, group);
   }
@@ -54,8 +55,8 @@ export const POST = route(async (req) => {
   const story = must(
     await db()
       .from('stories')
-      .insert({ user_id: me.userId, media_url: input.mediaUrl, media_type: input.mediaType, caption: input.caption ?? null })
-      .select('id, media_url, media_type, caption, created_at, expires_at')
+      .insert({ user_id: me.userId, media_url: input.mediaUrl, media_type: input.mediaType, caption: input.caption ?? null, audience: input.audience })
+      .select('id, media_url, media_type, caption, created_at, expires_at, audience')
       .single(),
   ) as Omit<DbStory, 'user_id'>;
   return ok({ story }, { status: 201 });
