@@ -11,6 +11,8 @@ import { createAudioContext } from '@/lib/browser';
 import SavedTrips from '@/components/trip/SavedTrips';
 import LiveComingSoon from '@/components/live/LiveComingSoon';
 import HomeSidePanel from '@/components/home/HomeSidePanel';
+import MessagesView from '@/components/messages/MessagesView';
+import { useUnreadMessages } from '@/components/messages/useUnreadMessages';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import MapLoader from '@/components/shared/MapLoader';
@@ -784,6 +786,18 @@ export default function Home() {
     const tab = searchParams?.get('tab');
     return URL_TABS.find((t) => t === tab) ?? 'home';
   });
+  // Who to open a chat with (/?tab=messages&to=<username>, from a profile's Message button).
+  const [messageTo, setMessageTo] = useState<string | null>(null);
+  // After an in-app link (e.g. from a profile) this page can render before the address bar
+  // changes, so read ?tab= and ?to= again once mounted, when the URL is final.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const tab = URL_TABS.find((t) => t === q.get('tab'));
+    const to = q.get('to')?.replace(/^@/, '').toLowerCase().match(/^[a-z0-9._]{3,30}$/)?.[0] ?? null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing from the URL once after navigation commits
+    if (tab) setActiveTab(tab);
+    if (to) setMessageTo(to);
+  }, []);
 
   // Business accounts don't use the traveller profile (levels, XP, milestones, countries).
   // Their profile is the public business page, edited from the business dashboard.
@@ -1109,6 +1123,7 @@ export default function Home() {
   const [dashboardLikes, setDashboardLikes] = useState(0);
   const [dashboardChatRate, setDashboardChatRate] = useState(0);
   const [isMiniInboxOpen, setIsMiniInboxOpen] = useState(false);
+  const [unreadMessages, setUnreadMessages] = useUnreadMessages(!!user);
   const [isExpandingFullscreen, setIsExpandingFullscreen] = useState(false);
 
   // Camera Media Stream reference and Video ref
@@ -5223,181 +5238,8 @@ export default function Home() {
               )}
 
               {/* VIEW 3: INBOX MESSAGES (DESKTOP LAYOUT) */}
-              {activeTab === 'messages' && (
-                <div className="messages-desktop-layout">
-                  {/* Mesmerizing Background Glows */}
-                  <div className="messages-bg-glow-1"></div>
-                  <div className="messages-bg-glow-2"></div>
-
-                  {/* 1. Inbox sidebar chat list */}
-                  <div className="messages-list-pane">
-
-
-
-                    {/* Search Inbox bar */}
-                    <div className="inbox-search-container">
-                      <div className="search-input-wrapper inbox-search-wrapper">
-                        <span className="inbox-search-icon">
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="11" cy="11" r="8"></circle>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                          </svg>
-                        </span>
-                        <input type="text" placeholder="Search chats" className="comment-input" style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: '12px', width: '100%', padding: 0 }} />
-                      </div>
-                    </div>
-
-                    {/* Notes bubble strip */}
-                    <div className="messages-notes-strip">
-                      <div className="messages-note-item">
-                        <div className="messages-note-bubble">Your note</div>
-                        <div className="messages-note-avatar-container">
-                          {renderAvatar(user.username, 44)}
-                          <div className="messages-note-badge">
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <line x1="12" y1="5" x2="12" y2="19"></line>
-                              <line x1="5" y1="12" x2="19" y2="12"></line>
-                            </svg>
-                          </div>
-                        </div>
-                        <span className="messages-note-username">Your note</span>
-                      </div>
-                      <div className="messages-note-item" onClick={() => alert('Campfire talks note!')}>
-                        <div className="messages-note-bubble">Trekking...</div>
-                        {renderAvatar('backpacker_sam', 44)}
-                        <span className="messages-note-username">sam</span>
-                      </div>
-                      <div className="messages-note-item" onClick={() => alert('Rice fields vlogs note!')}>
-                        <div className="messages-note-bubble">Bali vibe!</div>
-                        {renderAvatar('wanderlust_jenny', 44)}
-                        <span className="messages-note-username">jenny</span>
-                      </div>
-                    </div>
-
-                    {/* Chat users list */}
-                    <div className="inbox-users-list">
-                      {Object.keys(conversations).map((buddy) => (
-                        <div
-                          key={buddy}
-                          className={`inbox-user-item ${activeChatBuddy === buddy ? 'active' : ''}`}
-                          onClick={() => handleSwitchActiveChat(buddy)}
-                        >
-                          {renderAvatar(buddy, 40)}
-                          <div className="inbox-user-info-row">
-                            <div className="inbox-user-name">@{buddy.split('_')[1] || buddy}</div>
-                            <div className="inbox-user-status-container" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
-                              <span className="status-pulse-dot"></span>
-                              <span className="inbox-user-status">Active now</span>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                  </div>
-
-                  {/* 2. Main Chat dialog area */}
-                  <div className={`messages-chat-pane ${isSwitchingChat ? 'glass-switching' : ''}`}>
-
-                    {/* Chat header */}
-                    <div className="chat-window-header">
-                      {renderAvatar(activeChatBuddy, 36)}
-                      <div className="chat-header-user-info">
-                        <div className="chat-header-username">@{activeChatBuddy}</div>
-                        <span className="chat-header-status">Active 5m ago</span>
-                      </div>
-
-                      <div className="chat-header-actions">
-                        <button className="chat-header-btn" onClick={() => alert('Starting voice call...')} title="Audio Call">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
-                          </svg>
-                        </button>
-                        <button className="chat-header-btn" onClick={() => alert('Starting video chat...')} title="Video Call">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M23 7l-7 5 7 5V7z"></path>
-                            <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
-                          </svg>
-                        </button>
-                        <button className="chat-header-btn" onClick={() => alert('Chat Details details')} title="Details">
-                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="12" cy="12" r="10"></circle>
-                            <line x1="12" y1="16" x2="12" y2="12"></line>
-                            <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Messages container */}
-                    <div className="inbox-chat-messages">
-                      {(conversations[activeChatBuddy] || []).map((msg, mIdx) => (
-                        <div
-                          key={mIdx}
-                          className={`inbox-chat-bubble ${msg.sender === 'me' ? 'me' : 'them'}`}
-                        >
-                          <div>{msg.text}</div>
-                          <span className="inbox-chat-bubble-time">{msg.time}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Chat inputs footer */}
-                    <div className="inbox-chat-footer">
-                      <form className={`inbox-chat-input-bar ${isSwitchingChat ? 'glass-switching' : ''}`} onSubmit={handleSendMessage}>
-                        <button type="button" className="inbox-input-action-btn" onClick={() => alert('Opening emoji picker...')} title="Emoji">
-                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="12" cy="12" r="10"></circle>
-                            <path d="M8 14s1.5 2 4 2 4-2 4-2"></path>
-                            <line x1="9" y1="9" x2="9.01" y2="9"></line>
-                            <line x1="15" y1="9" x2="15.01" y2="9"></line>
-                          </svg>
-                        </button>
-                        <input
-                          type="text"
-                          className="inbox-chat-input"
-                          placeholder="Message..."
-                          value={chatInput}
-                          onChange={(e) => setChatInput(e.target.value)}
-                        />
-                        <button type="button" className="inbox-input-action-btn" onClick={() => alert('Select photo/media')} title="Attach Photo">
-                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                            <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                            <polyline points="21 15 16 10 5 21"></polyline>
-                          </svg>
-                        </button>
-                        <button type="submit" className="inbox-chat-send-btn" disabled={!chatInput.trim()}>
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <line x1="22" y1="2" x2="11" y2="13"></line>
-                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                          </svg>
-                        </button>
-                      </form>
-                    </div>
-
-                  </div>
-
-                  {/* 3. Right Details Column */}
-                  <aside className={`messages-details-pane ${isSwitchingChat ? 'glass-switching' : ''}`}>
-                    {renderAvatar(activeChatBuddy, 72)}
-                    <h4 style={{ fontSize: '16px', fontWeight: 700, marginTop: '16px', fontFamily: 'var(--font-title)' }}>@{activeChatBuddy}</h4>
-                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '24px' }}>Travel Buddy</span>
-
-                    <div className="inbox-details-media-section">
-                      <h5 className="inbox-details-media-title">Shared Media</h5>
-                      <div className="attachments-grid">
-                        <div className="attachment-card" onClick={() => alert('Viewing Ubud shared card')}>
-                          <img src="https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=200&auto=format&fit=crop&q=80" alt="ubud" />
-                        </div>
-                        <div className="attachment-card" onClick={() => alert('Viewing Solang shared card')}>
-                          <img src="https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=200&auto=format&fit=crop&q=80" alt="solang" />
-                        </div>
-                      </div>
-                    </div>
-                  </aside>
-
-                </div>
+              {activeTab === 'messages' && user && (
+                <MessagesView key={messageTo ?? 'inbox'} meId={user.id} initialWith={messageTo} onUnreadChange={setUnreadMessages} />
               )}
 
               {/* VIEW 4: EXPLORE SEARCH GRID */}
@@ -8183,18 +8025,20 @@ export default function Home() {
             </button>
           </footer>
 
-          {/* --- PERSISTENT FLOATING AI CHATBOT BUBBLE --- */}
-          <div
-            className="ai-chatbot-floating-bubble"
-            style={{
-              zIndex: 101,
-              bottom: isMiniInboxOpen ? '500px' : '80px',
-              transition: 'bottom 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)'
-            }}
-            onClick={() => setAiChatOpen(!aiChatOpen)}
-          >
-            <img src="/ai-guide.png" alt="AI" style={{ width: '28px', height: '28px', objectFit: 'contain', filter: 'brightness(0) invert(1)' }} />
-          </div>
+          {/* --- PERSISTENT FLOATING AI CHATBOT BUBBLE --- (hidden on Messages, where it covered Send) */}
+          {activeTab !== 'messages' && (
+            <div
+              className="ai-chatbot-floating-bubble"
+              style={{
+                zIndex: 101,
+                bottom: isMiniInboxOpen ? '500px' : '80px',
+                transition: 'bottom 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275)'
+              }}
+              onClick={() => setAiChatOpen(!aiChatOpen)}
+            >
+              <img src="/ai-guide.png" alt="AI" style={{ width: '28px', height: '28px', objectFit: 'contain', filter: 'brightness(0) invert(1)' }} />
+            </div>
+          )}
 
           {/* AI Chat drawer pane */}
           {aiChatOpen && (
@@ -8239,8 +8083,8 @@ export default function Home() {
             </div>
           )}
 
-          {/* --- FLOATING MESSAGES TRAY --- */}
-          {user && (
+          {/* --- FLOATING MESSAGES TRAY --- (not on the Messages screen, where it covered the Send button) */}
+          {user && activeTab !== 'messages' && (
             <div className="floating-messages-tray-container">
               {!isMiniInboxOpen ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -8288,24 +8132,16 @@ export default function Home() {
                   )}
 
                   {/* Messages Pill */}
-                  <div className="floating-messages-pill spring-active" onClick={() => setIsMiniInboxOpen(true)}>
+                  <div className="floating-messages-pill spring-active" role="button" tabIndex={0} aria-label={unreadMessages ? `Messages, ${unreadMessages} unread` : 'Messages'} onClick={() => setActiveTab('messages')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setActiveTab('messages'); }}>
                     <div className="floating-messages-pill-left">
                       <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: 'rotate(-15deg)' }}>
                           <line x1="22" y1="2" x2="11" y2="13" />
                           <polygon points="22 2 15 22 11 13 2 9 22 2" />
                         </svg>
-                        <span className="messages-pill-badge">2</span>
+                        {unreadMessages > 0 && <span className="messages-pill-badge">{unreadMessages}</span>}
                       </div>
                       <span style={{ fontWeight: 600, fontSize: '14px', marginLeft: '8px' }}>Messages</span>
-                    </div>
-                    <div className="floating-messages-pill-avatars">
-                      <div className="floating-messages-pill-avatar-item">
-                        {renderAvatar('backpacker_sam', 24)}
-                      </div>
-                      <div className="floating-messages-pill-avatar-item">
-                        {renderAvatar('wanderlust_jenny', 24)}
-                      </div>
                     </div>
                   </div>
                 </div>
