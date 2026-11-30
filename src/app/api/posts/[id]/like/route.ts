@@ -4,6 +4,7 @@ import { uuidParam, ok, route } from '@/lib/server/http';
 import { requireUser } from '@/lib/server/auth';
 import { rateLimit } from '@/lib/server/rate-limit';
 import { notify, requireVisiblePost } from '@/lib/server/social';
+import { getPrefsMany } from '@/lib/server/settings';
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -22,7 +23,10 @@ async function setLiked(req: NextRequest, ctx: Ctx, liked: boolean) {
   }
 
   const fresh = must(await db().from('posts').select('likes_count').eq('id', id).single()) as { likes_count: number };
-  return ok({ liked, likes: fresh.likes_count });
+  // Same rule as the feed: hidden when the author or the viewer hides like counts (never from the author).
+  const prefs = await getPrefsMany([post.author_id, user.userId]);
+  const hidden = post.author_id !== user.userId && (prefs.get(user.userId)!.hideLikeCounts || prefs.get(post.author_id)!.hideMyLikeCounts);
+  return ok({ liked, likes: hidden ? null : fresh.likes_count, likesHidden: hidden });
 }
 
 export const POST = route<Ctx>((req, ctx) => setLiked(req, ctx, true));

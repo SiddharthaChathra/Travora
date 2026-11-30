@@ -21,7 +21,8 @@ export default function ToggleSwitch({ checked, onChange, disabled, label }: Tog
         disabled={disabled}
         role="switch"
         aria-label={label}
-        style={{ opacity: 0, width: 0, height: 0 }}
+        // Invisible but covering the whole switch, so a tap anywhere on it (and assistive tech) hits the real control.
+        style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', height: '100%', margin: 0, zIndex: 1, cursor: disabled ? 'not-allowed' : 'pointer' }}
       />
       <motion.span 
         className={`slider round ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`} 

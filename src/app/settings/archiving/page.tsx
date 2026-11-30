@@ -1,132 +1,117 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import ToggleSwitch from '@/components/shared/ToggleSwitch';
+import { useEffect, useState } from 'react';
+import { apiFetch } from '@/lib/api-client';
+import { Loading, Note, SettingsShell, StatusLine } from '@/components/settings/kit';
+import ui from '@/app/venture/ui.module.css';
+import styles from '../privacy/privacy.module.css';
 
-export default function ArchivingDownloadingPage() {
-  const router = useRouter();
-  const [saveToArchive, setSaveToArchive] = useState(true);
-  const [downloadStatus, setDownloadStatus] = useState<'idle' | 'requesting' | 'success'>('idle');
+interface ArchivedStory {
+  id: string;
+  mediaUrl: string;
+  mediaType: 'image' | 'video';
+  caption: string | null;
+  createdAt: string;
+  active: boolean;
+  closeFriends: boolean;
+}
 
-  const handleRequestDownload = () => {
-    setDownloadStatus('requesting');
-    setTimeout(() => {
-      setDownloadStatus('success');
-    }, 2000);
-  };
+/** Your story archive (stories stay here after 24 hours) and a download of all your data. */
+export default function ArchivingPage() {
+  const [stories, setStories] = useState<ArchivedStory[] | null>(null);
+  const [status, setStatus] = useState<{ ok: boolean; text: string }>({ ok: true, text: '' });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [highlights, setHighlights] = useState<{ id: string; title: string; storyIds: string[] }[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    apiFetch<{ stories: ArchivedStory[] }>('/api/stories/archive').then((r) => {
+      if (!alive) return;
+      setStories(r.ok ? r.data.stories : []);
+      if (!r.ok) setStatus({ ok: false, text: r.data.message ?? 'Couldn’t load your archive.' });
+    });
+    apiFetch<{ highlights: { id: string; title: string; storyIds: string[] }[] }>('/api/highlights').then((r) => {
+      if (alive && r.ok) setHighlights(r.data.highlights);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /** Adds a story to a highlight; '' + a typed name makes a new one. */
+  async function addToHighlight(storyId: string, choice: string) {
+    if (!choice) return;
+    let r;
+    if (choice === 'new') {
+      const title = window.prompt('Name for the new highlight (up to 30 characters)')?.trim();
+      if (!title) return;
+      r = await apiFetch<{ highlight: { id: string; title: string; storyIds: string[] } }>('/api/highlights', { method: 'POST', json: { title, storyIds: [storyId] } });
+      if (r.ok) setHighlights((prev) => [...prev, (r!.data as { highlight: { id: string; title: string; storyIds: string[] } }).highlight]);
+    } else {
+      r = await apiFetch(`/api/highlights/${choice}`, { method: 'PATCH', json: { add: [storyId] } });
+      if (r.ok) setHighlights((prev) => prev.map((h) => (h.id === choice ? { ...h, storyIds: [...h.storyIds, storyId] } : h)));
+    }
+    setStatus(r.ok ? { ok: true, text: 'Added to your highlight. It shows on your profile.' } : { ok: false, text: r.data.message ?? 'Couldn’t add it.' });
+  }
+
+  async function remove(id: string) {
+    setBusy(id);
+    const r = await apiFetch(`/api/stories/${id}`, { method: 'DELETE' });
+    setBusy(null);
+    if (!r.ok) return setStatus({ ok: false, text: r.data.message ?? 'Couldn’t delete that story.' });
+    setStories((prev) => prev?.filter((s) => s.id !== id) ?? null);
+    setStatus({ ok: true, text: 'Story deleted.' });
+  }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      {/* Navigation Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <button 
-          onClick={() => router.push('/settings')}
-          style={{
-            background: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid var(--card-border)',
-            borderRadius: '50%',
-            width: '40px',
-            height: '40px',
-            color: 'var(--text-primary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-        </button>
-        <div>
-          <h2 style={{ fontSize: '24px', fontWeight: 800, margin: 0 }}>Archiving & Downloading</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Control story auto-saves and request copies of your data</p>
+    <SettingsShell title="Archive and download" subtitle="Your past stories, and a copy of your data">
+      <div className={styles.card}>
+        <div className={styles.cardText}>
+          <span className={styles.label}>Download your data</span>
+          <span className={styles.help}>A JSON file with your account, settings, posts, comments, stories, follows, messages, trips, reviews and enquiries.</span>
         </div>
+        <a className={ui.secondary} href="/api/user/export" download style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
+          Download
+        </a>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-        
-        {/* Archiving Card */}
-        <div className="discover-premium-card" style={{ padding: '24px', borderRadius: '16px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Saving to archive</h3>
-          
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--card-border)', paddingTop: '20px' }}>
-            <div>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', display: 'block' }}>Save story to archive</span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)', maxWidth: '500px', display: 'block' }}>Automatically save photos, videos, and map routes to your archive so you don&apos;t have to save them to your phone gallery. Only you can view your archive.</span>
-            </div>
-            <ToggleSwitch checked={saveToArchive} onChange={setSaveToArchive} />
-          </div>
+      <h3 className={styles.label}>Story archive</h3>
+      <StatusLine ok={status.ok} text={status.text} />
+      {stories === null ? (
+        <Loading />
+      ) : stories.length === 0 ? (
+        <div className={styles.card}>
+          <span className={styles.help}>You haven’t shared any stories yet.</span>
         </div>
-
-        {/* Downloading Card */}
-        <div className="discover-premium-card" style={{ padding: '24px', borderRadius: '16px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Request Data Backup</h3>
-          <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: 0 }}>Get a ZIP copy of all your travel logs, photo assets, active map itineraries, and chat records.</p>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', borderTop: '1px solid var(--card-border)', paddingTop: '20px' }}>
-            {downloadStatus === 'idle' && (
-              <button
-                type="button"
-                onClick={handleRequestDownload}
-                className="btn-primary"
-                style={{ width: 'fit-content', padding: '10px 20px', borderRadius: '10px', fontSize: '13px', fontWeight: 700 }}
-              >
-                Request Download File
+      ) : (
+        <ul className={ui.list} aria-label="Story archive" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>
+          {stories.map((s) => (
+            <li key={s.id} className={ui.card} style={{ display: 'grid', gap: 6, padding: 8 }}>
+              {s.mediaType === 'video' ? (
+                <video src={s.mediaUrl} muted playsInline preload="metadata" style={{ width: '100%', aspectRatio: '9 / 16', objectFit: 'cover', borderRadius: 10, background: '#000' }} />
+              ) : (
+                <img src={s.mediaUrl} alt={s.caption ?? 'Story'} style={{ width: '100%', aspectRatio: '9 / 16', objectFit: 'cover', borderRadius: 10 }} />
+              )}
+              <span className={styles.help}>
+                {new Date(s.createdAt).toLocaleDateString()}
+                {s.active ? ' · live now' : ''}
+                {s.closeFriends ? ' · close friends' : ''}
+              </span>
+              <select className={ui.select} aria-label="Add to highlight" value="" onChange={(e) => addToHighlight(s.id, e.target.value)}>
+                <option value="">Add to highlight…</option>
+                {highlights.filter((h) => !h.storyIds.includes(s.id)).map((h) => (
+                  <option key={h.id} value={h.id}>{h.title}</option>
+                ))}
+                <option value="new">New highlight…</option>
+              </select>
+              <button type="button" className={ui.ghost} onClick={() => remove(s.id)} disabled={busy === s.id}>
+                {busy === s.id ? 'Deleting…' : 'Delete'}
               </button>
-            )}
-
-            {downloadStatus === 'requesting' && (
-              <button
-                type="button"
-                disabled
-                className="btn-primary"
-                style={{ width: 'fit-content', padding: '10px 20px', borderRadius: '10px', fontSize: '13px', fontWeight: 700, opacity: 0.6, cursor: 'not-allowed' }}
-              >
-                Processing ZIP Request...
-              </button>
-            )}
-
-            {downloadStatus === 'success' && (
-              <div style={{
-                background: 'rgba(16, 185, 129, 0.1)',
-                border: '1px solid rgba(16, 185, 129, 0.2)',
-                borderRadius: '12px',
-                padding: '16px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                color: '#34d399'
-              }}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: 700 }}>Request submitted!</span>
-                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>We are preparing your data copy. An email with download details will be sent shortly.</span>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Save button */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '12px' }}>
-          <button 
-            type="button"
-            onClick={() => {
-              alert('Archiving preferences updated!');
-              router.push('/settings');
-            }}
-            className="btn-primary" 
-            style={{ padding: '12px 28px', borderRadius: '10px', fontSize: '14px', fontWeight: 700 }}
-          >
-            Save Settings
-          </button>
-        </div>
-
-      </div>
-    </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Note>Only you can see your archive. Deleting a story removes it everywhere, including from the tray if it’s still live.</Note>
+    </SettingsShell>
   );
 }

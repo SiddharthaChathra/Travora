@@ -12,6 +12,17 @@ import { inrRate } from './providers/rates';
 import { legFor, routeLegs } from './providers/routing';
 import { forecast } from './providers/weather';
 import { retrieve } from './retrieve';
+import { getPrefs } from '../settings';
+import { PLAN_LANGUAGES } from '@/lib/settings-prefs';
+
+/** The language the traveller chose in Settings → Language, as a name the model understands. */
+async function planLanguage(userId: string): Promise<string> {
+  try {
+    return PLAN_LANGUAGES[(await getPrefs(userId)).planLanguage].split(' (')[0];
+  } catch {
+    return 'English'; // a settings lookup failing shouldn't stop a trip being planned
+  }
+}
 
 /**
  * The trip-planning pipeline (docs/TRIP_PLANNER.md §2):
@@ -173,7 +184,7 @@ export async function generatePlan(userId: string, req: TripRequest, requestId: 
   }
 
   const daysWithWeather = skeleton.days.map((d) => ({ ...d, weather: weather[d.stopIndex][d.date] ?? null }));
-  const ctx: PromptContext = { req, days: daysWithWeather, journeys: skeleton.journeys, catalog: retrieval.catalog, missing: retrieval.missing };
+  const ctx: PromptContext = { req, days: daysWithWeather, journeys: skeleton.journeys, catalog: retrieval.catalog, missing: retrieval.missing, language: await planLanguage(userId) };
 
   let modelName = '';
   const aiDeadline = Date.now() + AI_BUDGET_MS;
@@ -248,6 +259,7 @@ export async function regenerateDay(
     journeys: plan.intercity.filter((j) => j.day === dayNumber).map((j) => ({ fromLabel: j.fromLabel, toLabel: j.toLabel, day: j.day, leg: j.leg })),
     catalog: catalog.filter((p) => p.stopIndex === day.stopIndex && !usedElsewhere.includes(p.catalogId)),
     missing: [],
+    language: await planLanguage(userId),
   };
   const keptNote = kept.length ? `\nKeep these items the traveller added (don't repeat them): ${kept.map((k) => `${k.start} ${k.title}`).join('; ')}.` : '';
   const md = await generateJson({

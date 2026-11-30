@@ -11,6 +11,8 @@ import { createAudioContext } from '@/lib/browser';
 import SavedTrips from '@/components/trip/SavedTrips';
 import LiveComingSoon from '@/components/live/LiveComingSoon';
 import PeopleSearchResults from '@/components/home/PeopleSearchResults';
+import AddStory from '@/components/home/AddStory';
+import StoryActions from '@/components/home/StoryActions';
 import HomeSidePanel from '@/components/home/HomeSidePanel';
 import MessagesView from '@/components/messages/MessagesView';
 import ReelsView from '@/components/reels/ReelsView';
@@ -44,6 +46,12 @@ interface ProfileOwner {
   kind?: AccountKind;
 }
 
+/** "5m", "3h" for story times. */
+function timeAgo(iso: string) {
+  const min = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  return min < 60 ? `${min}m` : `${Math.round(min / 60)}h`;
+}
+
 /** One story in the tray/viewer (flattened from the grouped /api/stories response). */
 interface StoryItem {
   id: string;
@@ -53,6 +61,10 @@ interface StoryItem {
   caption: string;
   viewed: boolean;
   isLive: boolean;
+  mediaType?: 'image' | 'video';
+  createdAt?: string;
+  isMine?: boolean;
+  closeFriends?: boolean;
 }
 
 interface NotificationItem {
@@ -1323,9 +1335,17 @@ export default function Home() {
     caption: string;
     hashtags: string[];
     likesCount: number;
+    /** The author or the viewer hides like counts: show no number. */
+    likesHidden?: boolean;
     /** Set for promoted posts from verified businesses (labelled in the feed). */
     promoted?: { cta: string | null } | null;
-    comments: { id: string; username: string; text: string }[];
+    comments: { id: string; username: string; text: string; held?: 'restricted' | 'hidden_word' | null }[];
+    /** Comment count from the server (comments themselves load when opened). */
+    commentsCount?: number;
+    /** Comments loaded from the server for this post. */
+    commentsLoaded?: boolean;
+    /** The author turned comments off. */
+    commentsOff?: boolean;
     image?: string;
     title?: string;
     categories?: string[];
@@ -1344,9 +1364,10 @@ export default function Home() {
   const [stories, setStories] = useState<StoryItem[]>([]);
 
   // Fetch stories (grouped per author by the API; the tray and viewer use one flat item per story)
+  const [storiesVersion, setStoriesVersion] = useState(0);
   useEffect(() => {
     if (!user) return;
-    apiFetch<{ stories: { user: { username: string; avatar: string | null }; items: { id: string; mediaUrl: string; caption: string | null; seen: boolean }[] }[] }>('/api/stories')
+    apiFetch<{ stories: { user: { username: string; avatar: string | null }; items: { id: string; mediaUrl: string; mediaType: 'image' | 'video'; caption: string | null; createdAt: string; seen: boolean; closeFriends?: boolean }[] }[] }>('/api/stories')
       .then(({ ok, data }) => {
         if (!ok) return;
         setStories(data.stories.flatMap(group =>
@@ -1357,16 +1378,21 @@ export default function Home() {
             image: s.mediaUrl,
             caption: s.caption || '',
             viewed: s.seen,
-            isLive: false
+            isLive: false,
+            mediaType: s.mediaType,
+            createdAt: s.createdAt,
+            isMine: group.user.username === user.username,
+            closeFriends: s.closeFriends ?? false
           }))
         ));
       });
-  }, [user?.id]);
+  }, [user?.id, storiesVersion]);
 
   // Active story viewing states
   const [showStoryViewer, setShowStoryViewer] = useState(false);
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
   const [storyProgress, setStoryProgress] = useState(0);
+  const [storyPaused, setStoryPaused] = useState(false);
 
   // Notifications State
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -1497,7 +1523,9 @@ export default function Home() {
     media?: { url: string; type: 'image' | 'video' }[];
     caption: string;
     tags: string[];
-    likes: number;
+    likes: number | null;
+    likesHidden?: boolean;
+    commentsCount?: number;
     likedByMe: boolean;
     savedByMe: boolean;
     promoted?: { cta: string | null; offerId: string | null } | null;
@@ -1520,9 +1548,11 @@ export default function Home() {
       videos: post.media?.filter(m => m.type === 'video').map(m => m.url) ?? [],
       caption: post.caption,
       hashtags: post.tags.map(t => `#${t}`),
-      likesCount: post.likes,
+      likesCount: post.likes ?? 0,
+      likesHidden: post.likesHidden ?? false,
       promoted: post.promoted ?? null,
-      comments: []
+      comments: [],
+      commentsCount: post.commentsCount ?? 0
     }));
     return { mapped, nextCursor: data.nextCursor, raw: data.feed };
   };
@@ -2031,7 +2061,7 @@ export default function Home() {
   // Story progression effect
   useEffect(() => {
     let interval: NodeJS.Timeout;
-    if (showStoryViewer) {
+    if (showStoryViewer && !storyPaused) {
       interval = setInterval(() => {
         setStoryProgress((prev) => {
           if (prev >= 100) {
@@ -2052,6 +2082,16 @@ export default function Home() {
       }, 100);
     }
     return () => clearInterval(interval);
+  }, [showStoryViewer, activeStoryIndex, stories, storyPaused]);
+
+  // Tell the server a story was seen (rings and the owner's "Seen by" list).
+  useEffect(() => {
+    if (!showStoryViewer) return;
+    const current = stories.filter((s) => s.image)[activeStoryIndex];
+    if (!current || current.isMine || current.viewed) return;
+    apiFetch(`/api/stories/${current.id}/view`, { method: 'POST' }).then(({ ok }) => {
+      if (ok) setStories((prev) => prev.map((s) => (s.id === current.id ? { ...s, viewed: true } : s)));
+    });
   }, [showStoryViewer, activeStoryIndex, stories]);
 
   // Like Toggle
@@ -2079,9 +2119,9 @@ export default function Home() {
       );
     }
 
-    const { ok, data } = await apiFetch<{ likes: number }>(`/api/posts/${id}/like`, { method: isCurrentlyLiked ? 'DELETE' : 'POST' });
+    const { ok, data } = await apiFetch<{ likes: number | null }>(`/api/posts/${id}/like`, { method: isCurrentlyLiked ? 'DELETE' : 'POST' });
     if (ok) {
-      setPosts((currentPosts) => currentPosts.map((p) => (p.id === id ? { ...p, likesCount: data.likes } : p)));
+      if (data.likes !== null) setPosts((currentPosts) => currentPosts.map((p) => (p.id === id ? { ...p, likesCount: data.likes as number } : p)));
     } else {
       // Roll back the optimistic update.
       setLikedPosts((prev) => {
@@ -2112,6 +2152,21 @@ export default function Home() {
     }
   };
 
+  /** Opens or closes a post's comments; the first open loads them from the server. */
+  const toggleComments = async (postId: string, open: boolean) => {
+    setExpandedComments((prev) => ({ ...prev, [postId]: open }));
+    if (!open || posts.find((p) => p.id === postId)?.commentsLoaded) return;
+    const { ok, data } = await apiFetch<{ comments: { id: string; text: string; user: { username: string } | null; held: 'restricted' | 'hidden_word' | null }[]; commentsOff: boolean }>(`/api/posts/${postId}/comments`);
+    if (!ok) return;
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === postId
+          ? { ...p, commentsLoaded: true, commentsOff: data.commentsOff, comments: data.comments.map((c) => ({ id: c.id, username: c.user?.username ?? '', text: c.text, held: c.held })) }
+          : p,
+      ),
+    );
+  };
+
   // Inline Comment Adding
   const handleAddComment = async (postId: string) => {
     const text = commentInputs[postId]?.trim();
@@ -2119,7 +2174,7 @@ export default function Home() {
 
     setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
 
-    const { ok, data } = await apiFetch<{ comment: { id: string; text: string; user: { username: string } | null } }>(
+    const { ok, data } = await apiFetch<{ comment: { id: string; text: string; user: { username: string } | null; held?: 'restricted' | 'hidden_word' | null } }>(
       `/api/posts/${postId}/comments`,
       { method: 'POST', json: { text } }
     );
@@ -2132,7 +2187,7 @@ export default function Home() {
     setPosts((prevPosts) =>
       prevPosts.map((p) =>
         p.id === postId
-          ? { ...p, comments: [...p.comments, { id: data.comment.id, username: data.comment.user?.username ?? user?.username ?? '', text: data.comment.text }] }
+          ? { ...p, comments: [...p.comments, { id: data.comment.id, username: data.comment.user?.username ?? user?.username ?? '', text: data.comment.text, held: data.comment.held ?? null }], commentsCount: (p.commentsCount ?? p.comments.length) + 1 }
           : p
       )
     );
@@ -3789,6 +3844,7 @@ export default function Home() {
                     {/* Stories Card Container */}
                     <div className="stories-card-container">
                       <div className="stories-scroll-row">
+                        {user && <AddStory avatar={user.avatarUrl ?? null} onPosted={() => { setStoriesVersion((v) => v + 1); showToast('Story shared'); }} />}
                         {stories.map((story) => (
                           <div
                             key={story.id}
@@ -4047,14 +4103,14 @@ export default function Home() {
                                     <svg width="22" height="22" fill={isLiked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
                                       <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
                                     </svg>
-                                    <span className="post-action-count animated-count">{formatCount(post.likesCount)}</span>
+                                    {!post.likesHidden && <span className="post-action-count animated-count">{formatCount(post.likesCount)}</span>}
                                   </button>
 
-                                  <button className="post-action-btn-with-count spring-active" onClick={() => setExpandedComments(prev => ({ ...prev, [post.id]: !commentsOpen }))}>
+                                  <button className="post-action-btn-with-count spring-active" onClick={() => toggleComments(post.id, !commentsOpen)}>
                                     <svg width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
                                       <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
                                     </svg>
-                                    <span className="post-action-count">{post.comments.length}</span>
+                                    <span className="post-action-count">{post.commentsLoaded ? post.comments.length : post.commentsCount ?? post.comments.length}</span>
                                   </button>
 
                                   <button className="post-action-btn-with-count spring-active" onClick={() => showToast(`Link copied for @${post.username}'s post!`)}>
@@ -4107,9 +4163,9 @@ export default function Home() {
                               <button
                                 className="post-card-comments-toggle"
                                 style={{ padding: 0, margin: '8px 0 0 0' }}
-                                onClick={() => setExpandedComments(prev => ({ ...prev, [post.id]: !commentsOpen }))}
+                                onClick={() => toggleComments(post.id, !commentsOpen)}
                               >
-                                {commentsOpen ? 'Hide comments' : `View all ${post.comments.length} comments`}
+                                {commentsOpen ? 'Hide comments' : `View all ${post.commentsLoaded ? post.comments.length : post.commentsCount ?? post.comments.length} comments`}
                               </button>
 
                               {commentsOpen && (
@@ -4119,9 +4175,17 @@ export default function Home() {
                                       <div key={c.id} className="comment-item">
                                         <span className="comment-username">{c.username}</span>
                                         <span>{c.text}</span>
+                                        {c.held && (
+                                          <span style={{ marginLeft: 6, fontSize: 11, color: 'var(--text-muted)' }}>
+                                            {c.held === 'restricted' ? '· Restricted: only you and they can see this' : '· Hidden by the author’s filters: only you can see this'}
+                                          </span>
+                                        )}
                                       </div>
                                     ))}
                                   </div>
+                                  {post.commentsOff ? (
+                                    <p style={{ margin: '10px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>Comments are turned off for this post.</p>
+                                  ) : (
                                   <div className="comment-input-container" style={{ marginTop: '10px' }}>
                                     <input
                                       type="text"
@@ -4133,6 +4197,7 @@ export default function Home() {
                                     />
                                     <button className="comment-submit-btn spring-active" onClick={() => handleAddComment(post.id)}>Post</button>
                                   </div>
+                                  )}
                                 </div>
                               )}
 
@@ -7278,18 +7343,32 @@ export default function Home() {
                     </div>
                     <div>
                       <div className="story-viewer-name">{activeImageStories[activeStoryIndex].username}</div>
-                      <span className="story-viewer-time">Travel Buddy</span>
+                      <span className="story-viewer-time">
+                        {activeImageStories[activeStoryIndex].createdAt ? timeAgo(activeImageStories[activeStoryIndex].createdAt!) : ''}
+                        {activeImageStories[activeStoryIndex].closeFriends ? ' · Close friends' : ''}
+                      </span>
                     </div>
                   </div>
-                  <button className="story-viewer-close" onClick={() => setShowStoryViewer(false)}>×</button>
+                  <button className="story-viewer-close" onClick={() => { setShowStoryViewer(false); setStoryPaused(false); }} aria-label="Close story">×</button>
                 </div>
 
                 <div className="story-viewer-body">
                   {activeStoryIndex > 0 && (
                     <button className="story-viewer-nav prev" onClick={(e) => { e.stopPropagation(); setActiveStoryIndex(prev => prev - 1); }}>◀</button>
                   )}
-                  <img src={activeImageStories[activeStoryIndex].image} alt="Story content" className="story-viewer-img" />
-                  <div className="story-viewer-caption">{activeImageStories[activeStoryIndex].caption}</div>
+                  {activeImageStories[activeStoryIndex].mediaType === 'video' ? (
+                    <video key={activeImageStories[activeStoryIndex].id} src={activeImageStories[activeStoryIndex].image} className="story-viewer-img" autoPlay muted playsInline loop />
+                  ) : (
+                    <img src={activeImageStories[activeStoryIndex].image} alt={activeImageStories[activeStoryIndex].caption || 'Story'} className="story-viewer-img" />
+                  )}
+                  {activeImageStories[activeStoryIndex].caption && <div className="story-viewer-caption">{activeImageStories[activeStoryIndex].caption}</div>}
+                  <StoryActions
+                    storyId={activeImageStories[activeStoryIndex].id}
+                    isMine={!!activeImageStories[activeStoryIndex].isMine}
+                    owner={activeImageStories[activeStoryIndex].username}
+                    onPause={setStoryPaused}
+                    onToast={showToast}
+                  />
                   {activeStoryIndex < activeImageStories.length - 1 && (
                     <button className="story-viewer-nav next" onClick={(e) => { e.stopPropagation(); setActiveStoryIndex(prev => prev + 1); }}>▶</button>
                   )}

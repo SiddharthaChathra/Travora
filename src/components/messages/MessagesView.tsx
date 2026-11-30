@@ -16,6 +16,17 @@ interface Message {
   text: string;
   senderId: string;
   createdAt: string;
+  kind?: 'text' | 'story_reply' | 'story_reaction' | 'story_share';
+  /** The story a reply, reaction or share is about; unavailable when the reader can't see it. */
+  story?: { available: true; id: string; mediaUrl: string; mediaType: 'image' | 'video'; owner: string } | { available: false } | null;
+}
+
+/** "Replied to your story" and similar, above a story message. */
+function storyLabel(m: Message, mine: boolean) {
+  if (m.kind === 'story_reply') return mine ? 'You replied to their story' : 'Replied to your story';
+  if (m.kind === 'story_reaction') return mine ? 'You reacted to their story' : 'Reacted to your story';
+  if (m.kind === 'story_share') return m.story?.available ? `Story by @${m.story.owner}` : 'Shared a story';
+  return '';
 }
 
 const THREAD_POLL_MS = 5000;
@@ -196,7 +207,23 @@ export default function MessagesView({ meId, initialWith = null, onUnreadChange 
                   return (
                     <div key={m.id} style={{ display: 'contents' }}>
                       {showStamp && <span className={s.stamp}>{when(m.createdAt)}</span>}
-                      <span className={`${s.bubble} ${m.senderId === meId ? s.mine : s.theirs}`}>{m.text}</span>
+                      {m.story && (
+                        <div className={`${s.storyRef} ${m.senderId === meId ? s.storyMine : ''}`}>
+                          <span className={s.storyLabel}>{storyLabel(m, m.senderId === meId)}</span>
+                          {m.story.available ? (
+                            m.story.mediaType === 'video' ? (
+                              <video src={m.story.mediaUrl} className={s.storyThumb} muted playsInline preload="metadata" aria-label="Story" />
+                            ) : (
+                              <img src={m.story.mediaUrl} alt="Story" className={s.storyThumb} />
+                            )
+                          ) : (
+                            <span className={s.storyGone}>Story unavailable</span>
+                          )}
+                        </div>
+                      )}
+                      {m.kind !== 'story_share' || m.text !== 'Shared a story' ? (
+                        <span className={`${s.bubble} ${m.senderId === meId ? s.mine : s.theirs} ${m.kind === 'story_reaction' ? s.reaction : ''}`}>{m.text}</span>
+                      ) : null}
                     </div>
                   );
                 })

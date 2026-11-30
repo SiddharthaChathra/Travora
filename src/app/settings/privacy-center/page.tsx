@@ -1,94 +1,51 @@
 'use client';
 
-import React from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { SettingsShell } from '@/components/settings/kit';
+import styles from '../privacy/privacy.module.css';
 
+const STORED: [string, string][] = [
+  ['Your account', 'Username, name, email, password (stored only as a secure hash), and the profile details you add: photo, bio, website, country, optional birth year and gender.'],
+  ['What you share', 'Posts, reels, vlogs, stories (kept in your archive after 24 hours until you delete them), comments, likes, saves and follows.'],
+  ['Messages', 'Direct messages between you and the other person. They’re visible only to the two of you, and there’s no tool for staff to browse them.'],
+  ['Trips', 'Trip plans you make, including the places and dates you enter. Shared links work only for people you send them to.'],
+  ['Business activity', 'Enquiries and reviews you send or receive.'],
+  ['Security', 'Signed-in devices and a record of important account changes, to protect your account.'],
+];
+
+/** What Travora stores and the controls you have. Plain language, matching what the app actually does. */
 export default function PrivacyCenterPage() {
-  const router = useRouter();
-
-  const privacyArticles = [
-    { title: 'Your Privacy on Travora', desc: 'An overview of how we protect your travel logs and map telemetry.' },
-    { title: 'Data Policy', desc: 'Details on the location history, pictures, and guide telemetry we store.' },
-    { title: 'Terms of Service', desc: 'Explains rules of engagement for traveler, vlogger, and business partner profiles.' },
-    { title: 'Cookie Policy', desc: 'How we store offline settings, theme states, and traveler preferences.' }
-  ];
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      {/* Navigation Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <button 
-          onClick={() => router.push('/settings')}
-          style={{
-            background: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid var(--card-border)',
-            borderRadius: '50%',
-            width: '40px',
-            height: '40px',
-            color: 'var(--text-primary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-        </button>
-        <div>
-          <h2 style={{ fontSize: '24px', fontWeight: 800, margin: 0 }}>Privacy Center</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Understand how we secure your data and location history</p>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-        
-        {/* Info panel */}
-        <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.6', background: 'rgba(255,255,255,0.02)', padding: '14px', borderRadius: '10px', border: '1px solid var(--card-border)' }}>
-          At Travora, we believe you own your travel stories. Read the documentation below to understand how your location sharing, map logs, private chats, and partner booking logs are processed.
-        </p>
-
-        {/* Article list */}
-        <div 
-          style={{
-            background: 'var(--card-bg)',
-            border: '1px solid var(--card-border)',
-            borderRadius: '16px',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }}
-        >
-          {privacyArticles.map((article, idx) => (
-            <div 
-              key={article.title}
-              onClick={() => alert(`Opening privacy policy: ${article.title}...`)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '16px 20px',
-                cursor: 'pointer',
-                borderBottom: idx < privacyArticles.length - 1 ? '1px solid var(--card-border)' : 'none',
-                transition: 'background 0.2s ease'
-              }}
-              className="settings-list-item-hover"
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>{article.title}</span>
-                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{article.desc}</span>
-              </div>
-              <div style={{ color: 'var(--text-muted)' }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <polyline points="9 18 15 12 9 6" />
-                </svg>
-              </div>
+    <SettingsShell title="Privacy center" subtitle="What Travora keeps about you, and your controls">
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 10 }} aria-label="What we store">
+        {STORED.map(([title, text]) => (
+          <li key={title} className={styles.card}>
+            <div className={styles.cardText}>
+              <span className={styles.label}>{title}</span>
+              <span className={styles.help}>{text}</span>
             </div>
-          ))}
+          </li>
+        ))}
+      </ul>
+      <div className={styles.card}>
+        <div className={styles.cardText}>
+          <span className={styles.label}>We don’t</span>
+          <span className={styles.help}>
+            Track your live location, sell your data, or show your email or phone to other people. Photo location data (EXIF) is removed when you upload.
+          </span>
         </div>
-
       </div>
-    </div>
+      <div className={styles.card}>
+        <div className={styles.cardText}>
+          <span className={styles.label}>Your controls</span>
+          <span className={styles.help}>
+            <Link href="/settings/privacy" className={styles.link}>Account privacy</Link> ·{' '}
+            <Link href="/settings/blocked" className={styles.link}>Blocked accounts</Link> ·{' '}
+            <Link href="/settings/archiving" className={styles.link}>Download your data</Link> ·{' '}
+            <Link href="/settings/account" className={styles.link}>Delete your account</Link>
+          </span>
+        </div>
+      </div>
+    </SettingsShell>
   );
 }

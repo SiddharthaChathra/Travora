@@ -7,6 +7,7 @@ interface Row {
   sender_id: string;
   receiver_id: string;
   text: string;
+  kind: string;
   is_read: boolean;
   created_at: string;
 }
@@ -15,11 +16,19 @@ interface Row {
  * Your inbox: one entry per person you've exchanged messages with, newest first, with the last
  * message and how many of theirs you haven't read. People on either side of a block are left out.
  */
+/** Inbox preview line; story replies, reactions and shares say what they are. */
+function preview(m: { text: string; kind: string }, fromMe: boolean) {
+  if (m.kind === 'story_reaction') return fromMe ? `Reacted ${m.text} to their story` : `Reacted ${m.text} to your story`;
+  if (m.kind === 'story_reply') return fromMe ? `Replied to their story: ${m.text}` : `Replied to your story: ${m.text}`;
+  if (m.kind === 'story_share') return 'Sent a story';
+  return m.text;
+}
+
 export const GET = route(async (req) => {
   const me = requireUser(req);
   const [sent, received, blocking, blockedBy] = await Promise.all([
-    db().from('messages').select('sender_id, receiver_id, text, is_read, created_at').eq('sender_id', me.userId).order('created_at', { ascending: false }).limit(500),
-    db().from('messages').select('sender_id, receiver_id, text, is_read, created_at').eq('receiver_id', me.userId).order('created_at', { ascending: false }).limit(500),
+    db().from('messages').select('sender_id, receiver_id, text, kind, is_read, created_at').eq('sender_id', me.userId).order('created_at', { ascending: false }).limit(500),
+    db().from('messages').select('sender_id, receiver_id, text, kind, is_read, created_at').eq('receiver_id', me.userId).order('created_at', { ascending: false }).limit(500),
     db().from('blocks').select('blocked_id').eq('blocker_id', me.userId),
     db().from('blocks').select('blocker_id').eq('blocked_id', me.userId),
   ]);
@@ -47,7 +56,7 @@ export const GET = route(async (req) => {
       const a = authors.get(id)!;
       return {
         user: { username: a.username, name: a.name, avatar: a.avatar },
-        lastMessage: { text: last.text, fromMe: last.sender_id === me.userId, createdAt: last.created_at },
+        lastMessage: { text: preview(last, last.sender_id === me.userId), fromMe: last.sender_id === me.userId, createdAt: last.created_at },
         unread,
       };
     });

@@ -132,6 +132,8 @@ export const createStorySchema = z.object({
   mediaUrl: z.string().url().max(1000),
   mediaType: z.enum(['image', 'video']).default('image'),
   caption: trimmed(300).optional(),
+  /** 'close_friends' shows it only to the people on your Close friends list. */
+  audience: z.enum(['everyone', 'close_friends']).default('everyone'),
 });
 
 export const createMessageSchema = z.object({
@@ -299,4 +301,14 @@ export const profileUpdateSchema = z.object({
   avatarUrl: z.string().url().max(1000).nullable().optional(),
   birthYear: birthYearSchema.nullable().optional(),
   gender: genderSchema.nullable().optional(),
+});
+
+/** A creator asking for the verified badge: links to their public channels, not ID documents. */
+export const creatorVerificationSchema = z.object({
+  category: z.enum(['vlogger', 'photographer', 'guide', 'writer']),
+  links: z
+    .array(z.string().trim().url('Enter full links, starting with https://').max(300).refine((u) => u.startsWith('https://'), 'Links must start with https://'))
+    .min(1, 'Add at least one link to your channel or work.')
+    .max(5),
+  about: z.string().trim().min(20, 'Tell us a little more (at least 20 characters).').max(1000),
 });

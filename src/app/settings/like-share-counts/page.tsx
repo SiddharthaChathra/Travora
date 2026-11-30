@@ -1,87 +1,32 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import ToggleSwitch from '@/components/shared/ToggleSwitch';
+import { Loading, Note, SettingsShell, StatusLine, ToggleRow, usePrefs } from '@/components/settings/kit';
 
-export default function LikeShareCountsPage() {
-  const router = useRouter();
-  const [hideCounts, setHideCounts] = useState(false);
-
+/** Hide like counts while browsing, or on your own posts. Applied by the server. */
+export default function LikeCountsPage() {
+  const { prefs, save, status } = usePrefs();
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      {/* Navigation Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <button 
-          onClick={() => router.push('/settings')}
-          style={{
-            background: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid var(--card-border)',
-            borderRadius: '50%',
-            width: '40px',
-            height: '40px',
-            color: 'var(--text-primary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-        </button>
-        <div>
-          <h2 style={{ fontSize: '24px', fontWeight: 800, margin: 0 }}>Like and share counts</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Choose if counts are visible when browsing travel content</p>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-        
-        {/* Toggle Card */}
-        <div 
-          className="discover-premium-card" 
-          style={{ 
-            padding: '24px', 
-            borderRadius: '16px', 
-            background: 'var(--card-bg)', 
-            border: '1px solid var(--card-border)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center'
-          }}
-        >
-          <div>
-            <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', display: 'block' }}>Hide like and share counts</span>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Counts on other travelers&apos; posts, stories, and videos will be hidden.</span>
-          </div>
-          <ToggleSwitch checked={hideCounts} onChange={setHideCounts} />
-        </div>
-
-        {/* Info */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '0 8px' }}>
-          <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
-            On Travora, the number of likes and shares on posts, reels, and itinerary cards from other accounts will be hidden. You can hide the statistics on your own individual travel logs by choosing advanced settings before posting.
-          </p>
-        </div>
-
-        {/* Save button */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '12px' }}>
-          <button 
-            type="button"
-            onClick={() => {
-              alert('Counts display preferences saved!');
-              router.push('/settings');
-            }}
-            className="btn-primary" 
-            style={{ padding: '12px 28px', borderRadius: '10px', fontSize: '14px', fontWeight: 700 }}
-          >
-            Save Counts Settings
-          </button>
-        </div>
-
-      </div>
-    </div>
+    <SettingsShell title="Like counts" subtitle="Choose whether like counts are shown">
+      {!prefs ? (
+        <Loading />
+      ) : (
+        <>
+          <ToggleRow
+            label="Hide like counts while browsing"
+            help="You won’t see how many likes other people’s posts and reels have."
+            checked={prefs.hideLikeCounts}
+            onChange={(v) => save({ hideLikeCounts: v }, v ? 'Like counts hidden while you browse.' : 'Like counts shown again.')}
+          />
+          <ToggleRow
+            label="Hide like counts on your posts"
+            help="Other people won’t see how many likes your posts have. You still can."
+            checked={prefs.hideMyLikeCounts}
+            onChange={(v) => save({ hideMyLikeCounts: v }, v ? 'Your like counts are hidden from others.' : 'Your like counts are visible again.')}
+          />
+        </>
+      )}
+      <StatusLine ok={status.ok} text={status.text} />
+      <Note>People can still like posts; only the number is hidden.</Note>
+    </SettingsShell>
   );
 }
