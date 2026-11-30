@@ -20,13 +20,6 @@ interface VlogItem {
   followers: string;
   isVerified: boolean;
   captions: Array<{ time: number; text: string }>;
-  featuredStay: {
-    id: string;
-    name: string;
-    image: string;
-    price: string;
-    location: string;
-  };
 }
 
 export default function VlogPlayerPage() {
@@ -56,14 +49,7 @@ export default function VlogPlayerPage() {
         { time: 14, text: "The air is extremely thin here, but look at these spectacular Himalayas!" },
         { time: 20, text: "The winding roads are challenging but the adventure vibes are unmatched." },
         { time: 25, text: "Make sure to subscribe and follow for more raw mountain road trips!" }
-      ],
-      featuredStay: {
-        id: 'list-5',
-        name: 'Manali Alpine Retreat',
-        image: 'https://images.unsplash.com/photo-1502082553048-f009c37129b9?w=800&auto=format&fit=crop&q=80',
-        price: '$80 / night',
-        location: 'Manali, India'
-      }
+      ]
     },
     'vlog-2': {
       id: 'vlog-2',
@@ -85,14 +71,7 @@ export default function VlogPlayerPage() {
         { time: 14, text: "The ocean breeze, cozy lighting, and tropical drinks are absolutely perfect." },
         { time: 20, text: "I've saved the absolute best hidden cafe spot for the end of the vlog." },
         { time: 25, text: "Let's grab a table and check out the menu together!" }
-      ],
-      featuredStay: {
-        id: 'list-2',
-        name: 'Forest Canopy Private Villa',
-        image: 'https://images.unsplash.com/photo-1584132967334-10e028bd69f7?w=800&auto=format&fit=crop&q=80',
-        price: '$450 / night',
-        location: 'Ubud, Bali'
-      }
+      ]
     },
     'vlog-3': {
       id: 'vlog-3',
@@ -114,14 +93,7 @@ export default function VlogPlayerPage() {
         { time: 14, text: "And they're off! The morning sky is filled with a sea of colors." },
         { time: 20, text: "Staring out over the fairy chimneys as the balloons rise in the sunrise." },
         { time: 25, text: "This is a true bucket-list dream. You have to experience this once!" }
-      ],
-      featuredStay: {
-        id: 'list-1',
-        name: 'Grand Oceanfront Deluxe Suite',
-        image: 'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=800&auto=format&fit=crop&q=80',
-        price: '$220 / night',
-        location: 'Nusa Dua, Bali'
-      }
+      ]
     },
     'vlog-4': {
       id: 'vlog-4',
@@ -143,14 +115,7 @@ export default function VlogPlayerPage() {
         { time: 14, text: "Listen to the wind rustling through the leaves. It's incredibly peaceful." },
         { time: 20, text: "This is a meditative walk that connects you deeply to nature." },
         { time: 25, text: "Let's walk down this forest trail together in absolute silence." }
-      ],
-      featuredStay: {
-        id: 'list-3',
-        name: 'Tropical Garden Bungalow',
-        image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80',
-        price: '$120 / night',
-        location: 'Seminyak, Bali'
-      }
+      ]
     }
   };
 
@@ -187,7 +152,6 @@ export default function VlogPlayerPage() {
   ]);
   const [commentInput, setCommentInput] = useState('');
   const [isChatPanelOpen, setIsChatPanelOpen] = useState(true);
-  const [showFeaturedStay, setShowFeaturedStay] = useState(true);
 
   // Refs
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -195,12 +159,6 @@ export default function VlogPlayerPage() {
   const commentsEndRef = useRef<HTMLDivElement>(null);
   const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Show the featured stay again whenever a different vlog opens.
-  const [featuredForId, setFeaturedForId] = useState(id);
-  if (id !== featuredForId) {
-    setFeaturedForId(id);
-    setShowFeaturedStay(true);
-  }
 
   // Load vlog and comments from backend database
   useEffect(() => {
@@ -559,108 +517,6 @@ export default function VlogPlayerPage() {
               >
                 {currentCaption}
               </motion.div>
-            )}
-
-            {showFeaturedStay && (
-              <Link 
-                href={`/venture/listings/${vlog.featuredStay.id}`}
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  position: 'absolute',
-                  left: '20px',
-                  bottom: '80px',
-                  zIndex: 39,
-                  textDecoration: 'none'
-                }}
-              >
-                <motion.div 
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.8 }}
-                  style={{
-                    width: '240px',
-                    background: 'rgba(15, 11, 25, 0.85)',
-                    backdropFilter: 'blur(16px)',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
-                    borderRadius: '12px',
-                    padding: '10px',
-                    boxShadow: '0 10px 24px rgba(0, 0, 0, 0.5)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    transition: 'all 0.2s ease',
-                    textAlign: 'left',
-                    position: 'relative'
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(15, 11, 25, 0.95)';
-                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.25)';
-                    e.currentTarget.style.transform = 'translateY(-2px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'rgba(15, 11, 25, 0.85)';
-                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}
-                >
-                  {/* Close button on stay card */}
-                  <button
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setShowFeaturedStay(false);
-                    }}
-                    style={{
-                      position: 'absolute',
-                      top: '-6px',
-                      right: '-6px',
-                      width: '18px',
-                      height: '18px',
-                      borderRadius: '50%',
-                      background: '#ef4444',
-                      border: '1px solid rgba(255,255,255,0.2)',
-                      color: 'white',
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-                      zIndex: 42
-                    }}
-                    title="Dismiss card"
-                  >
-                    &times;
-                  </button>
-
-                  <img src={vlog.featuredStay.image} alt="" style={{ width: '48px', height: '48px', borderRadius: '6px', objectFit: 'cover' }} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ fontSize: '8px', fontWeight: 800, color: '#1d6fd1', letterSpacing: '0.5px', textTransform: 'uppercase', display: 'block' }}>
-                      Explore Area Stay
-                    </span>
-                    <span style={{ fontSize: '10px', fontWeight: 700, color: 'white', display: 'block', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                      {vlog.featuredStay.name}
-                    </span>
-                    <span style={{ fontSize: '9px', color: 'rgba(255,255,255,0.6)', display: 'block' }}>
-                      {vlog.featuredStay.price}
-                    </span>
-                  </div>
-                  <div style={{
-                    background: 'rgba(29, 111, 209,0.1)',
-                    border: '1px solid rgba(29, 111, 209,0.25)',
-                    borderRadius: '6px',
-                    padding: '4px 8px',
-                    color: '#1d6fd1',
-                    fontSize: '9px',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                  }}>
-                    Book
-                  </div>
-                </motion.div>
-              </Link>
             )}
 
             {localHearts.map((heart) => (

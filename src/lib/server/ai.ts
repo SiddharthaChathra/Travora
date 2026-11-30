@@ -21,7 +21,7 @@ import { rateLimit } from './rate-limit';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1/interactions';
 /** Tried in order. All are on the free tier (checked 2026-11-17). Override with GEMINI_MODELS="a,b,c". */
-const MODELS = (process.env.GEMINI_MODELS ?? 'gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite')
+export const MODELS = (process.env.GEMINI_MODELS ?? 'gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite')
   .split(',')
   .map((m) => m.trim())
   .filter(Boolean);
@@ -59,12 +59,12 @@ export function parseModelJson(text: string): unknown {
   return JSON.parse(t);
 }
 
-async function call(model: string, body: Record<string, unknown>) {
+async function call(model: string, body: Record<string, unknown>, timeoutMs = TIMEOUT_MS) {
   const res = await fetch(ENDPOINT, {
     method: 'POST',
     headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY!, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, store: false, ...body }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
@@ -86,6 +86,14 @@ export interface AiRequest<T> {
   /** Cache the validated result under this key for `cacheSeconds`. */
   cacheKey?: string;
   cacheSeconds?: number;
+  /** Per-model timeout (default 25 s). Long answers such as itineraries need more. */
+  timeoutMs?: number;
+  /** Give up (AiUnavailable) once this moment (epoch ms) passes, across all models and retries. */
+  deadline?: number;
+  /** Models to try, in order (default: GEMINI_MODELS). */
+  models?: string[];
+  /** Told which model produced the accepted answer (for the record kept with the result). */
+  onModel?: (model: string) => void;
 }
 
 export async function generateJson<T>(req: AiRequest<T>): Promise<T> {
@@ -116,15 +124,22 @@ export async function generateJson<T>(req: AiRequest<T>): Promise<T> {
   // were busy, pause briefly and try the chain once more.
   for (let pass = 0; pass < 2; pass++) {
     let allBusy = true;
-    for (const model of MODELS) {
+    for (const model of req.models ?? MODELS) {
+      const started = Date.now();
+      const left = req.deadline ? req.deadline - started : Infinity;
+      if (left < 5000) {
+        pass = 2;
+        break;
+      }
       try {
-        const raw = await call(model, body);
+        const raw = await call(model, body, Math.min(req.timeoutMs ?? TIMEOUT_MS, left));
         const text = interactionText(raw);
         if (!text.trim()) throw Object.assign(new Error(`Gemini ${model} returned no text`), { status: 502 });
         const parsed = req.schema.safeParse(parseModelJson(text));
         if (!parsed.success) {
           allBusy = false;
           lastError = new Error(`Gemini ${model} returned an unexpected shape: ${parsed.error.message.slice(0, 200)}`);
+          console.warn(`[ai] ${model} answer rejected after ${Date.now() - started} ms:`, parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
           continue;
         }
         if (req.cacheKey) {
@@ -132,9 +147,11 @@ export async function generateJson<T>(req: AiRequest<T>): Promise<T> {
           const { error } = await db().from('ai_cache').upsert({ key: req.cacheKey, value: parsed.data as object, expires_at });
           if (error) console.error('[ai] cache write failed:', error.message);
         }
+        req.onModel?.(model);
         return parsed.data;
       } catch (e) {
         lastError = e;
+        console.warn(`[ai] ${model} failed after ${Date.now() - started} ms:`, e instanceof Error ? e.message.slice(0, 200) : e);
         const status = (e as { status?: number }).status;
         if (status !== 503 && status !== 429) allBusy = false;
         // 400/401/403 won't be fixed by another model; stop.

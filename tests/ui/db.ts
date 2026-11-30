@@ -52,3 +52,13 @@ export async function insertPost(username: string, caption: string) {
     testDb().from('posts').insert({ author_id: author, caption, media: [{ url: '/brand/icon-512.png', type: 'image' }] }),
   );
 }
+
+/**
+ * Stops promotions left running by earlier test accounts. The feed shows one promoted post at a
+ * time, so a leftover one (e.g. from a failed run) would hide the one a test just started.
+ */
+export async function stopTestPromotions() {
+  const users = await withRetry('find test accounts', () => testDb().from('users').select('id').like('username', 'smoke\_%').limit(2000));
+  const ids = (users as { id: string }[]).map((u) => u.id);
+  if (ids.length) await withRetry('stop test promotions', () => testDb().from('posts').update({ promoted_until: null }).in('author_id', ids).not('promoted_until', 'is', null));
+}

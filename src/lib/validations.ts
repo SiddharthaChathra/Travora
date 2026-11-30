@@ -190,6 +190,8 @@ export const businessDetailsSchema = z.object({
   amenities: z.array(trimmed(40).min(1)).max(30).optional(),
   whatsapp: z.union([phoneLike, z.literal('')]).optional(),
   photos: z.array(imageItem).max(12).optional(),
+  /** Travel agencies only: destinations they run trips to (used by the trip planner). */
+  destinations: z.array(trimmed(60).min(2, 'Destination names need at least 2 characters.')).max(20, 'Up to 20 destinations.').optional(),
 });
 
 const money = z.number().min(0).max(10_000_000);

@@ -16,6 +16,7 @@ interface Details {
   amenities: string[];
   whatsapp: string;
   photos: Photo[];
+  destinations: string[];
 }
 
 export default function BusinessProfilePage() {
@@ -44,8 +45,12 @@ export default function BusinessProfilePage() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (!details) return;
     setSaving(true);
-    const r = await apiFetch('/api/business/details', { method: 'PATCH', json: details });
+    const r = await apiFetch('/api/business/details', {
+      method: 'PATCH',
+      json: { ...details, destinations: kind === 'agency' ? details.destinations.map((x) => x.trim()).filter((x) => x.length >= 2) : undefined },
+    });
     setSaving(false);
     setStatus(r.ok ? { ok: true, text: 'Saved. Travellers see this on your profile now.' } : { ok: false, text: r.data.message || 'Could not save.' });
   }
@@ -107,6 +112,19 @@ export default function BusinessProfilePage() {
             })}
           </div>
         </fieldset>
+
+        {kind === 'agency' && (
+          <label className={ui.field}>
+            Destinations you run trips to <small>(comma-separated, up to 20; helps the AI trip planner suggest you)</small>
+            <input
+              className={ui.input}
+              value={details.destinations.join(', ')}
+              onChange={(e) => set('destinations', e.target.value.split(',').map((x) => x.trimStart()).slice(0, 20))}
+              onBlur={() => set('destinations', details.destinations.map((x) => x.trim()).filter((x) => x.length >= 2))}
+              placeholder="e.g. Coorg, Mysuru, Wayanad"
+            />
+          </label>
+        )}
 
         <div className={ui.field}>
           Photos

@@ -1,5 +1,5 @@
 import { expect, test, type Browser } from '@playwright/test';
-import { insertPost, makeAdmin, resetRateLimits } from './db';
+import { insertPost, makeAdmin, resetRateLimits, stopTestPromotions } from './db';
 import { PASSWORD, newUsername, trackPageErrors } from './helpers';
 
 test.beforeEach(resetRateLimits);
@@ -106,6 +106,7 @@ test('a promoted post shows a "Promoted" label and button in a traveller’s fee
   expect((await admin.context.request.post(`/api/admin/verifications/${me.user.id}`, { data: { decision: 'approve' } })).status()).toBe(200);
   const caption = `Sunset from our reef deck ${biz.username}`; // unique: other runs may have live promotions too
   await insertPost(biz.username, caption);
+  await stopTestPromotions();
 
   const bizPage = await biz.context.newPage();
   await bizPage.goto('/venture/promotions');
@@ -114,15 +115,20 @@ test('a promoted post shows a "Promoted" label and button in a traveller’s fee
   await expect(row.getByText(/Promoted until/)).toBeVisible();
 
   const trav = await account(browser);
-  const page = await trav.context.newPage();
-  await page.goto('/');
-  const post = page.locator('.post-card').filter({ hasText: caption });
-  await expect(post.getByText('Promoted', { exact: true })).toBeVisible();
-  await expect(post.getByRole('link', { name: /Enquire/ })).toHaveAttribute('href', `/u/${biz.username}?action=enquire`);
+  try {
+    const page = await trav.context.newPage();
+    await page.goto('/');
+    const post = page.locator('.post-card').filter({ hasText: caption });
+    await expect(post.getByText('Promoted', { exact: true })).toBeVisible();
+    await expect(post.getByRole('link', { name: /Enquire/ })).toHaveAttribute('href', `/u/${biz.username}?action=enquire`);
 
-  // Don't leave the promotion running for later tests.
-  await bizPage.reload();
-  await bizPage.getByRole('listitem').filter({ hasText: caption }).getByRole('button', { name: 'Stop promotion' }).click();
-  await expect(bizPage.getByRole('listitem').filter({ hasText: caption }).getByRole('button', { name: 'Promote' })).toBeVisible();
+    // Stopping it from the business's screen works.
+    await bizPage.reload();
+    await bizPage.getByRole('listitem').filter({ hasText: caption }).getByRole('button', { name: 'Stop promotion' }).click();
+    await expect(bizPage.getByRole('listitem').filter({ hasText: caption }).getByRole('button', { name: 'Promote' })).toBeVisible();
+  } finally {
+    // Even if a check failed: a leftover promotion would take the feed's promoted slot from later tests.
+    await stopTestPromotions();
+  }
   await Promise.all([biz.context.close(), admin.context.close(), trav.context.close()]);
 });

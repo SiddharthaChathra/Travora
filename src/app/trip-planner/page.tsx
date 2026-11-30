@@ -1,8 +1,8 @@
-'use client';
+import type { Metadata } from 'next';
+import PlannerShell from '@/components/trip/PlannerShell';
 
-import React from 'react';
-import TripPlannerClient from './TripPlannerClient';
+export const metadata: Metadata = { title: 'Plan a trip · Travora' };
 
-export default function GeneralTripPlannerPage() {
-  return <TripPlannerClient />;
+export default function TripPlannerPage() {
+  return <PlannerShell />;
 }

@@ -125,7 +125,7 @@ export default function AnalyticsPage() {
             <p className={ui.text}>
               {data.totals.aiPlanAppearances > 0
                 ? `${data.totals.aiPlanAppearances} trip plans suggested your business in this period.`
-                : 'Not counted yet. The AI trip planner launches in the next update; when it suggests your business, it will show here.'}
+                : 'No trip plans included your business in this period. The AI trip planner suggests verified businesses near a traveller’s destination; a complete profile with a map pin, hours and prices helps.'}
             </p>
           </section>
         </>

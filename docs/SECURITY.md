@@ -106,6 +106,24 @@ The limiter fails **open** if the database call errors, and logs the failure.
 - **Quota protection.** 30 AI requests per person per hour, an app-wide daily cap (`AI_DAILY_LIMIT`, default 800), and cached results for review highlights (until reviews change) and insights (6 hours).
 - **Demographics** (birth year, gender) are optional, returned only to the account owner, never on public profiles. Analytics events store only the age band and gender, never who the viewer is; breakdowns with fewer than 5 people are hidden.
 
+## 8d. AI trip planner (Phase 5)
+
+- **Ownership.** Every trip query includes `owner_id = me` in the SQL itself; anything else is 404, so trip ids can't be probed. Tested: another user's GET, PATCH and DELETE all return 404; their list never includes it.
+- **Sharing.** Off by default. Turning it on creates a fresh 192-bit token; turning it off deletes the token, so old links stop working. Shared copies are `noindex`, `no-store`, and exclude the traveller's notes, the retrieved catalogue and the home address (town only, coordinates rounded to ~10 km).
+- **Concurrency.** Edits carry the version they were based on; a stale version gets 409 instead of overwriting.
+- **Model output is data, never instructions.** It must match a JSON schema (`model-output.ts`); places are accepted only by catalogue id; URLs, emails and phone numbers are stripped; nothing the model returns can call an API or change anything but the plan being built.
+- **Prompt injection.** The traveller's notes, must-visit names and re-plan instructions are wrapped as `<user_content>`. Retrieved data (Wikipedia descriptions, OSM tags, business text) is put into the catalogue as short fields, and links from OSM are only kept if they are `http(s)`.
+- **External fetches are fixed.** The server calls only the configured provider hosts; no user-supplied URL is ever fetched.
+- **Abuse limits.** 8 plans or day re-plans per person per hour, plus the shared AI limits; edits 120 per hour; 100 saved trips per person; Overpass, OSRM and the geocoder are throttled app-wide in Postgres.
+- **Private data to the model.** The prompt contains place names, dates, counts, budget and preferences. It never contains names, usernames, emails or phone numbers; the form tells travellers not to type contact details in notes.
+- **Tables.** `trips` and `provider_cache` have RLS on with no policies and no grants for `anon`/`authenticated`. Trips cascade-delete with the account.
+
+## 8e. Blocking and account deletion (2026-11-21)
+
+- **Blocking** (`POST/DELETE /api/users/:username/block`, list at `GET /api/user/blocks`): removes follows in both directions; both people then get 404 for each other's profile, and the existing block checks stop messages, follows, comments, reviews and enquiries. The blocked person isn't told. Audit-logged. Profiles have More → Block / Report account; Settings → Blocked accounts lists and unblocks.
+- **Account deletion** (`DELETE /api/user/account`): needs the current password and the typed word DELETE, is rate-limited like login (failed attempts are audit-logged), deletes every stored file under the user's folder in both storage buckets, then the user row, which cascades to all their data including trips. The audit entry keeps the action but not the person (`ON DELETE SET NULL`). Cookies are cleared. Tested: `tests/e2e/privacy-smoke.mjs` (25 checks) and `tests/ui/privacy.spec.ts`.
+- **Settings → Account** used to show an invented phone number and birth date, fake 2FA and login-alert switches, and a "Save" that only showed an alert. It now offers only working controls: password change through the reset code, sign out everywhere, and account deletion.
+
 ## 9. Secrets
 
 | Secret | Where | Notes |
@@ -114,6 +132,7 @@ The limiter fails **open** if the database call errors, and logs the failure.
 | `JWT_SECRET` | `.env.local` / host env | ≥32 random chars. Rotating it signs everyone out after ≤15 min. |
 | `RESEND_API_KEY` | host env | Needed in production for reset emails. |
 | `GEMINI_API_KEY` | `.env.local` / host env | Server only. Google AI Studio key (free tier). Optional: AI features stay hidden without it. |
+| `GEOAPIFY_API_KEY` | host env | Server only, optional. Commercial-use routing for the planner. |
 | `NEXT_PUBLIC_SUPABASE_*` | public | Safe to expose: the database grants it nothing. |
 
 `.env*` is git-ignored. **The previous Supabase project's publishable key was committed in `test-table.js`;** that file is deleted and the project no longer exists, so the key is dead.
@@ -135,7 +154,7 @@ The limiter fails **open** if the database call errors, and logs the failure.
 | Video metadata stripping | Needs ffmpeg; not available on free serverless tiers. Videos are stored as uploaded. |
 | Media of private accounts is public-by-URL | Bucket is public-read with unguessable UUID paths. Signed URLs for private accounts are a follow-up. |
 | 2FA (TOTP), login alerts, session list UI | Phase 8 (Polish/security). |
-| Reporting, moderation, data export/delete | Phase 8. |
+| Data export | Not built. Blocking, reporting, moderation and account deletion are done (§8e). |
 | Breached-password check | Planned (k-anonymity HIBP range API). |
 | Email verification on signup | Needs a mail provider configured. |
 | GSTIN registration lookup | Only the format and check digit are verified automatically; registration is checked by a reviewer on the GST portal (no free API). |

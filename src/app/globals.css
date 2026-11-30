@@ -4693,15 +4693,31 @@ input:checked + .slider:before {
     height: calc(100vh - 110px) !important;
     top: 60px !important;
   }
+  /* Phones: top bar above the content, not beside it (it used to take a ~145px column on the
+     left and squeeze every screen into the rest). */
+  .instagram-app-layout {
+    flex-direction: column;
+    width: 100%;
+  }
   .mobile-header {
     display: flex;
+    width: 100%;
+    flex-shrink: 0;
+    box-sizing: border-box;
   }
   .mobile-bottom-tabs {
     display: flex;
   }
+  /* The floating messages/notifications tray sat on top of the bottom tabs and hid them.
+     On phones the bottom tabs have Messages and the top bar has the bell, so it isn't needed. */
+  .floating-messages-tray-container {
+    display: none !important;
+  }
   .instagram-main-area {
     padding-bottom: 50px;
     height: calc(100vh - 60px);
+    width: 100%;
+    min-width: 0;
   }
   .messages-desktop-layout {
     flex-direction: column;

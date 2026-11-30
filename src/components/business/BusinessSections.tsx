@@ -33,6 +33,7 @@ export interface PublicBusiness {
   priceRange: number | null;
   openingHours: OpeningHours;
   amenities: string[];
+  destinations?: string[];
   whatsapp: string | null;
   photos: { url: string }[];
   rating: { average: number | null; count: number; distribution: number[] } | null;
@@ -164,6 +165,14 @@ export default function BusinessSections({ username, business: b, isMe, onChange
           <div className={styles.photoStrip}>
             {b.photos.map((p, i) => (
               <img key={p.url} src={p.url} alt={`${b.businessName} photo ${i + 1}`} loading="lazy" />
+            ))}
+          </div>
+        )}
+        {b.businessType === 'agency' && (b.destinations?.length ?? 0) > 0 && (
+          <div className={styles.facts} aria-label="Destinations">
+            <span className={styles.fact}>Trips to:</span>
+            {b.destinations!.map((d) => (
+              <span key={d} className={styles.fact}>{d}</span>
             ))}
           </div>
         )}

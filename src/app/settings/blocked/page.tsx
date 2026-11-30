@@ -1,126 +1,89 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { apiFetch } from '@/lib/api-client';
+import ui from '@/app/venture/ui.module.css';
+import styles from '../privacy/privacy.module.css';
 
-interface BlockedAccount {
+interface Blocked {
   username: string;
   fullName: string;
-  avatar: string;
+  avatarUrl: string | null;
+  blockedAt: string;
 }
 
+/** Accounts you've blocked, from the server. Unblocking takes effect immediately. */
 export default function BlockedAccountsPage() {
   const router = useRouter();
-  const [blocked, setBlocked] = useState<BlockedAccount[]>([
-    { username: 'nomad_vlogs', fullName: 'Nomad Vlogs', avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=100&auto=format&fit=crop&q=80' },
-    { username: 'backpacker_sam', fullName: 'Backpacker Sam', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80' },
-    { username: 'wanderlust_jenny', fullName: 'Wanderlust Jenny', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80' }
-  ]);
+  const [rows, setRows] = useState<Blocked[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [status, setStatus] = useState('');
 
-  const handleUnblock = (username: string) => {
-    if (confirm(`Are you sure you want to unblock @${username}?`)) {
-      setBlocked(blocked.filter(item => item.username !== username));
-      alert(`Unblocked @${username}`);
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<{ blocked: Blocked[] }>('/api/user/blocks').then((r) => {
+      if (cancelled) return;
+      if (r.ok) setRows(r.data.blocked);
+      else setError(r.data.message ?? 'Couldn’t load your blocked accounts.');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function unblock(username: string) {
+    setBusy(username);
+    setStatus('');
+    const r = await apiFetch(`/api/users/${encodeURIComponent(username)}/block`, { method: 'DELETE' });
+    setBusy(null);
+    if (!r.ok) return setError(r.data.message ?? 'Couldn’t unblock. Please try again.');
+    setRows((prev) => prev?.filter((b) => b.username !== username) ?? null);
+    setStatus(`Unblocked @${username}. They can see your public content again; follows aren’t restored.`);
+  }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-      {/* Navigation Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <button 
-          onClick={() => router.push('/settings')}
-          style={{
-            background: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid var(--card-border)',
-            borderRadius: '50%',
-            width: '40px',
-            height: '40px',
-            color: 'var(--text-primary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <button type="button" className={styles.back} onClick={() => router.push('/settings')} aria-label="Back to settings">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
             <polyline points="15 18 9 12 15 6" />
           </svg>
         </button>
         <div>
-          <h2 style={{ fontSize: '24px', fontWeight: 800, margin: 0 }}>Blocked Accounts</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>Manage profiles that cannot interact with you on Travora</p>
+          <h2 className={styles.title}>Blocked accounts</h2>
+          <p className={styles.subtitle}>People you’ve blocked can’t see your profile or contact you. They aren’t told.</p>
         </div>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-        
-        {/* Info label */}
-        <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: '1.6', background: 'rgba(255,255,255,0.02)', padding: '14px', borderRadius: '10px', border: '1px solid var(--card-border)' }}>
-          You can block people anytime from their profiles. When you block someone, they won&apos;t be able to view your maps, stories, live streams, or send messages.
-        </p>
+      {status && <p className={styles.ok} role="status">{status}</p>}
+      {error && <p className={styles.error} role="alert">{error}</p>}
 
-        {/* Blocked List */}
-        <div 
-          style={{
-            background: 'var(--card-bg)',
-            border: '1px solid var(--card-border)',
-            borderRadius: '16px',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column'
-          }}
-        >
-          {blocked.map((acc, idx) => (
-            <div 
-              key={acc.username}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '14px 20px',
-                borderBottom: idx < blocked.length - 1 ? '1px solid var(--card-border)' : 'none'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <div style={{ width: '40px', height: '40px', borderRadius: '50%', overflow: 'hidden', border: '1px solid var(--card-border)' }}>
-                  <img src={acc.avatar} alt={acc.username} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>{acc.username}</span>
-                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{acc.fullName}</span>
-                </div>
+      {rows === null && !error ? (
+        <p className={styles.help} role="status">Loading…</p>
+      ) : rows && rows.length === 0 ? (
+        <div className={styles.card}>
+          <div className={styles.cardText}>
+            <span className={styles.label}>You haven’t blocked anyone</span>
+            <span className={styles.help}>To block someone, open their profile and choose More → Block.</span>
+          </div>
+        </div>
+      ) : (
+        <ul className={ui.list}>
+          {rows?.map((b) => (
+            <li key={b.username} className={styles.card} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div className={styles.cardText} style={{ minWidth: 0 }}>
+                <span className={styles.label}>{b.fullName}</span>
+                <span className={styles.help}>@{b.username} · blocked {new Date(b.blockedAt).toLocaleDateString()}</span>
               </div>
-
-              {/* Unblock button */}
-              <button
-                onClick={() => handleUnblock(acc.username)}
-                style={{
-                  background: 'var(--btn-secondary-bg)',
-                  border: '1px solid var(--btn-secondary-border)',
-                  color: 'var(--text-primary)',
-                  padding: '6px 14px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease'
-                }}
-                className="settings-unblock-btn-hover"
-              >
-                Unblock
+              <button type="button" className={ui.secondary} onClick={() => unblock(b.username)} disabled={busy === b.username}>
+                {busy === b.username ? 'Unblocking…' : 'Unblock'}
               </button>
-            </div>
+            </li>
           ))}
-
-          {blocked.length === 0 && (
-            <div style={{ padding: '30px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-              No blocked accounts
-            </div>
-          )}
-        </div>
-
-      </div>
+        </ul>
+      )}
     </div>
   );
 }

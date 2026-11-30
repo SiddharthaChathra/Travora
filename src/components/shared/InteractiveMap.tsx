@@ -531,7 +531,7 @@ export default function InteractiveMap({
           iconAnchor: [0, 0]
         });
 
-        // Popup hover preview card with Instant Book integration
+        // Popup hover preview card (sample destinations; no prices, nothing bookable)
         const popupContent = `
           <div class="map-hover-card animate-slide-up" style="pointer-events: auto;">
             <img src="${dest.img}" class="map-hover-card-img" />
@@ -539,7 +539,6 @@ export default function InteractiveMap({
               <h4 class="map-hover-card-title">${dest.name}</h4>
               <div class="map-hover-card-meta" style="margin-bottom: 8px;">
                 <span class="map-hover-card-rating">★ ${dest.ratingNum}</span>
-                <span class="map-hover-card-price">$${dest.price}/night</span>
               </div>
               <div style="display: flex; flex-direction: column; gap: 4px;">
                 <button class="plan-trip-btn" data-dest="${dest.name}" style="width: 100%; padding: 6px 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; color: white; font-size: 10px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;">

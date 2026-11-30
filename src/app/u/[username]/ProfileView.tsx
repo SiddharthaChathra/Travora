@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/api-client';
 import type { AccountKind } from '@/lib/account-types';
 import BusinessSections, { type PublicBusiness } from '@/components/business/BusinessSections';
+import ProfileSafetyMenu from '@/components/account/ProfileSafetyMenu';
 import styles from './profile.module.css';
 
 
@@ -246,6 +247,7 @@ export default function ProfileView({ username }: { username: string }) {
                   Message
                 </Link>
               )}
+              {user && <ProfileSafetyMenu userId={profile.id} username={profile.username} className={styles.secondaryBtn} />}
             </>
           )}
         </div>

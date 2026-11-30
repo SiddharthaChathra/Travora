@@ -30,6 +30,7 @@ interface BusinessRow {
   price_range: number | null;
   opening_hours: Record<string, [string, string][]>;
   amenities: string[];
+  destinations: string[];
   whatsapp: string | null;
   photos: { url: string; type: 'image' }[];
   verification_status: 'unverified' | 'pending' | 'verified' | 'rejected';
@@ -79,7 +80,7 @@ export async function publicProfile(username: string, viewerId: string | null) {
     user.role === 'business'
       ? db()
           .from('business_profiles')
-          .select('business_type, business_name, phone, address, latitude, longitude, website_url, booking_model, verification_status, description, price_range, opening_hours, amenities, whatsapp, photos')
+          .select('business_type, business_name, phone, address, latitude, longitude, website_url, booking_model, verification_status, description, price_range, opening_hours, amenities, destinations, whatsapp, photos')
           .eq('user_id', user.id)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
@@ -123,6 +124,7 @@ export async function publicProfile(username: string, viewerId: string | null) {
           priceRange: b.price_range,
           openingHours: b.opening_hours,
           amenities: b.amenities,
+          destinations: b.destinations,
           whatsapp: b.whatsapp,
           photos: b.photos,
           rating: ratingSummary,

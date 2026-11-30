@@ -18,6 +18,9 @@ export const LIMITS = {
   event: { limit: 120, windowSeconds: 60 },
   // AI: per person, and an app-wide daily cap that keeps us inside the free Gemini quota.
   ai: { limit: 30, windowSeconds: 60 * 60 },
+  // Trip planning also calls free map and weather services, so it has its own, tighter limit.
+  tripPlan: { limit: 8, windowSeconds: 60 * 60 },
+  tripEdit: { limit: 120, windowSeconds: 60 * 60 },
   aiDaily: { limit: Number(process.env.AI_DAILY_LIMIT ?? 800), windowSeconds: 24 * 60 * 60 },
 } as const;
 

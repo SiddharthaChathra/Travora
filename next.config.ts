@@ -35,17 +35,13 @@ const securityHeaders = [
   ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]),
 ];
 
-// OneDrive sync can delete or lock Turbopack's on-disk cache files mid-session,
-// which crashes the dev server ("Failed to restore task data (corrupted database)").
-// Inside a OneDrive folder, compile from memory instead.
-const inSyncedFolder = __dirname
-  .split(path.sep)
-  .some((segment) => segment.toLowerCase().startsWith("onedrive"));
-
 const nextConfig: NextConfig = {
   // A stray package-lock.json in the user's home folder made Next pick the wrong workspace root.
   turbopack: { root: path.resolve(__dirname) },
-  experimental: { turbopackFileSystemCacheForDev: !inSyncedFolder },
+  // The persistent dev cache is off everywhere: inside OneDrive it gets corrupted, and elsewhere
+  // a cache reused across restarts went stale twice (2026-11-21 and 2026-11-30), making every page
+  // reload in a loop. Compiling from memory costs a slower first start and nothing else.
+  experimental: { turbopackFileSystemCacheForDev: false },
   poweredByHeader: false,
   // Dev only: lets a phone on the same Wi-Fi open the dev server (http://<this PC's IP>:3100).
   // Covers home routers and phone hotspots (Android 192.168.x.x, iPhone 172.20.10.x).

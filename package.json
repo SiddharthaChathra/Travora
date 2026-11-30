@@ -7,13 +7,15 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
+    "test": "node scripts/run-vitest.mjs run",
     "typecheck": "tsc --noEmit",
     "test:ui": "playwright test",
     "test:e2e": "node tests/e2e/api-smoke.mjs",
     "test:e2e:business": "node tests/e2e/business-smoke.mjs",
     "seed:demo": "node scripts/seed-demo-business.mjs",
-    "try:ai": "node scripts/try-ai.mjs"
+    "try:ai": "node scripts/try-ai.mjs",
+    "test:e2e:privacy": "node tests/e2e/privacy-smoke.mjs",
+    "test:e2e:trips": "node tests/e2e/trip-smoke.mjs"
   },
   "dependencies": {
     "@maplibre/maplibre-gl-leaflet": "0.1.4",

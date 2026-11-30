@@ -49,3 +49,7 @@ node scripts/render-logo-icons.mjs   # in another (BASE_URL defaults to http://l
 ```
 
 The script drives the development-only page `/dev/brand-render` (404 in production).
+
+## Decision (2026-11-21)
+
+Three alternative visual directions and four logo directions were mocked up for comparison. The owner chose to **keep Postcard Sky and the 3D camera logo**. The alternatives were never applied to the app.
